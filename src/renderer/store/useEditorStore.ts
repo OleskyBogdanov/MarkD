@@ -93,7 +93,8 @@ export type EditorState = {
   addTextField: (pageId: string) => void;
   addSelectField: (pageId: string) => void;
   addTable: (pageId: string) => void;
-  addImage: (pageId: string, assetId: string, center?: { x: number; y: number }) => void;
+  setImageBackground: (sessionId: number, elementId: string, assetId: string, cutout?: KpAsset) => void;
+  addImage: (pageId: string, assetId: string, center?: { x: number; y: number }, originalAssetId?: string) => void;
   addShape: (pageId: string, shape: ShapeKind) => void;
   addAsset: (asset: KpAsset) => void;
   select: (selection: KpSelection) => void;
@@ -106,6 +107,7 @@ export type EditorState = {
   addSelectOption: (pageId: string, elementId: string) => void;
   updateSelectOption: (pageId: string, elementId: string, optionId: string, label: string) => void;
   deleteSelectOption: (pageId: string, elementId: string, optionId: string) => void;
+  setTableFill: (settings: NonNullable<KpProject['tableFill']>) => void;
   updateProjectTitle: (title: string) => void;
   addTableRow: (pageId: string, tableId: string) => void;
   insertExcelRows: (insertion: ExcelTableInsertion) => void;
@@ -562,7 +564,34 @@ export const useEditorStore = create<EditorState>((set) => ({
     );
   },
 
-  addImage(pageId, assetId, center) {
+  setImageBackground(sessionId, elementId, assetId, cutout) {
+    set(state => applyHistory(state, draft => {
+      const selection = draft.selected;
+      if (draft.sessionId !== sessionId || selection.type !== 'element' || selection.elementId !== elementId) return;
+      const page = draft.project.pages.find(item => item.id === selection.pageId);
+      const image = page?.elements.find(item => item.id === elementId);
+      if (image?.type !== 'image' || image.assetId !== assetId || !elementIsEditable(draft, image)) return;
+      if (cutout) {
+        if (image.originalAssetId) return;
+        draft.project.assets.push(cutout);
+        image.originalAssetId = image.assetId;
+        image.assetId = cutout.id;
+        if (new Blob([JSON.stringify(draft.project)]).size > 64 * 1024 * 1024) {
+          throw new Error('Вместе с оригиналом размер КП превысит 64 МБ. Уменьшите фото.');
+        }
+      } else {
+        if (!image.originalAssetId) return;
+        image.assetId = image.originalAssetId;
+        delete image.originalAssetId;
+        const stillUsed = draft.project.pages.some(item => item.elements.some(element =>
+          element.type === 'image' && (element.assetId === assetId || element.originalAssetId === assetId)));
+        if (!stillUsed) draft.project.assets = draft.project.assets.filter(asset => asset.id !== assetId);
+      }
+      return true;
+    }));
+  },
+
+  addImage(pageId, assetId, center, originalAssetId) {
     set((state) =>
       applyHistory(state, (draft) => {
         const page = draft.project.pages.find((item) => item.id === pageId);
@@ -576,6 +605,7 @@ export const useEditorStore = create<EditorState>((set) => ({
           type: 'image',
           rect: centeredRect(page, width, height, center),
           assetId,
+          ...(originalAssetId && { originalAssetId }),
           layerId: draft.activeLayerId,
           zIndex: page.elements.length
         };
@@ -842,6 +872,14 @@ export const useEditorStore = create<EditorState>((set) => ({
     );
   },
 
+  setTableFill(settings) {
+    set(state => applyHistory(state, draft => {
+      if (JSON.stringify(settings) === JSON.stringify(state.project.tableFill)) return;
+      draft.project.tableFill = settings;
+      return true;
+    }));
+  },
+
   updateProjectTitle(title) {
     set((state) =>
       applyHistory(state, (draft) => {
@@ -860,6 +898,9 @@ export const useEditorStore = create<EditorState>((set) => ({
       if (!table) throw new Error('Таблица удалена или больше не существует');
       if (!elementIsEditable(draft, table)) throw new Error('Слой таблицы скрыт, заблокирован или не активен');
       appendExcelTableRows(table, mapping, rows);
+      if (rows.some(row => row.specification) && new Blob([JSON.stringify(draft.project)]).size > 64 * 1024 * 1024) {
+        throw new Error('С ТТХ размер КП превысит 64 МБ. Выберите меньше моделей.');
+      }
       table.rect.height = calculateTableElementHeightMm(table);
       return true;
     }));

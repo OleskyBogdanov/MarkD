@@ -22,13 +22,13 @@ test.beforeEach(async () => {
     args: ['.'],
     env: {
       ...process.env, NODE_ENV: 'production', MARKD_USER_DATA_DIR: join(directory, 'profile'),
-      MARKD_E2E_HEADLESS: process.env.CI && process.platform === 'win32' ? '0' : '1'
+      MARKD_E2E_HEADLESS: process.env['CI'] && process.platform === 'win32' ? '0' : '1'
     }
   });
   await app.evaluate(({ dialog }, paths) => {
-    dialog.showOpenDialog = async (_window, options) => ({
+    dialog.showOpenDialog = async (...args: [Electron.OpenDialogOptions] | [Electron.BaseWindow, Electron.OpenDialogOptions]) => ({
       canceled: false,
-      filePaths: [options?.filters?.some(filter => filter.extensions.includes('xlsx')) ? paths.workbook : paths.project]
+      filePaths: [(args.length === 2 ? args[1] : args[0]).filters?.some(filter => filter.extensions.includes('xlsx')) ? paths.workbook : paths.project]
     });
     dialog.showSaveDialog = async () => ({ canceled: false, filePath: paths.project });
     dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false });
@@ -154,11 +154,15 @@ test('rejects invalid quantities and empty mappings and keeps editor shortcuts i
   await dialog.getByRole('spinbutton', { name: 'Количество AD-TEST-1', exact: true }).fill('');
   await expect(dialog.getByRole('button', { name: 'Готово', exact: true })).toBeDisabled();
   await dialog.getByRole('spinbutton', { name: 'Количество AD-TEST-1', exact: true }).fill('1');
-  for (const select of await dialog.getByRole('group', { name: 'Настройка вставки' }).getByRole('combobox').all()) {
+  await dialog.getByRole('button', { name: 'Настроить таблицу' }).click();
+  const setup = page.getByRole('dialog', { name: 'Заполнение таблицы КП' });
+  for (const select of await setup.getByRole('group', { name: 'Настройка вставки' }).getByRole('combobox').all()) {
     await select.selectOption('skip');
   }
-  await expect(dialog.getByText('Настройте заполнение хотя бы одной колонки', { exact: true })).toBeVisible();
-  await expect(dialog.getByRole('button', { name: 'Готово', exact: true })).toBeDisabled();
+  await expect(setup.getByText('Настройте заполнение хотя бы одной колонки', { exact: true })).toBeVisible();
+  await expect(setup.getByRole('button', { name: 'Применить' })).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect(setup).toBeHidden();
   await app.evaluate(({ BrowserWindow }) => {
     BrowserWindow.getAllWindows()[0].webContents.send('menu:command', { command: 'new-document' });
   });
@@ -257,18 +261,22 @@ test('configures every actual column including numbering, units, skipped values 
   await importWorkbook();
   await fillButton().click();
   const dialog = page.getByRole('dialog');
-  const settings = dialog.getByRole('group', { name: 'Настройка вставки' });
+  await dialog.getByRole('button', { name: 'Настроить таблицу' }).click();
+  const setup = page.getByRole('dialog', { name: 'Заполнение таблицы КП' });
+  const settings = setup.getByRole('group', { name: 'Настройка вставки' });
   await expect(settings.getByRole('combobox')).toHaveCount(7);
   for (const [index, header] of headers.entries()) {
     await expect(settings.getByRole('combobox', { name: `Заполнение колонки ${index + 1}: ${header}`, exact: true }))
       .toBeVisible();
   }
-  await dialog.getByRole('button', { name: 'Выбрать AD-TEST-1', exact: true }).click();
-  await dialog.getByRole('checkbox', { name: 'С АВР AD-TEST-1', exact: true }).check();
-  await dialog.getByRole('spinbutton', { name: 'Количество AD-TEST-1', exact: true }).fill('2');
   await settings.getByRole('textbox', { name: 'Единица для колонки 3: Ед.', exact: true }).fill('компл.');
   await settings.getByRole('combobox', { name: 'Заполнение колонки 5: Цена', exact: true }).selectOption('total');
   await settings.getByRole('combobox', { name: 'Заполнение колонки 6: Сумма', exact: true }).selectOption('price');
+  await setup.getByRole('button', { name: 'Применить' }).click();
+  await expect(setup).toBeHidden();
+  await dialog.getByRole('button', { name: 'Выбрать AD-TEST-1', exact: true }).click();
+  await dialog.getByRole('checkbox', { name: 'С АВР AD-TEST-1', exact: true }).check();
+  await dialog.getByRole('spinbutton', { name: 'Количество AD-TEST-1', exact: true }).fill('2');
   const preview = dialog.getByRole('region', { name: 'Предпросмотр вставки' });
   await expect(preview.locator('thead th')).toHaveText(headers);
   await expect(preview.locator('tbody tr').first().locator('td')).toHaveText([
@@ -293,7 +301,14 @@ test('configures every actual column including numbering, units, skipped values 
   const saved = projectSchema.parse(JSON.parse(readFileSync(projectPath, 'utf8')));
   const table = saved.pages[0].elements.find(element => element.type === 'table');
   if (!table || table.type !== 'table') throw new Error('Expected saved table');
+  expect(saved.tableFill?.tableId).toBe(table.id);
+  expect(saved.tableFill?.mapping[table.columns[2]]).toEqual({ source: 'unit', value: 'компл.' });
   expect(table.rows.slice(1).map(row => row.cells[0].text)).toEqual(['1', '2']);
   expect(table.rows[1].cells[6].text).toBe('');
   expect(table.rows[1].cells[5].text).toBe('560 899 р.');
+  await page.getByRole('button', { name: 'Файл', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Открыть', exact: true }).click();
+  await page.getByRole('button', { name: 'Заполнение таблицы КП', exact: true }).click();
+  await expect(settings.getByRole('textbox', { name: 'Единица для колонки 3: Ед.' })).toHaveValue('компл.');
+  await expect(settings.getByRole('combobox', { name: 'Заполнение колонки 5: Цена' })).toHaveValue('total');
 });

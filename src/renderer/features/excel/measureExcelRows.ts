@@ -1,7 +1,7 @@
 import { mmToPx, type KpTableElement } from '@/renderer/domain/model';
 import { fontFamilyForId } from '@/renderer/domain/fontRegistry';
-import type { ExcelFillRow } from './excelTableFill';
-import { getExcelRowCells, type TableColumnMapping } from './excelColumnMapping';
+import type { ExcelFillRow } from '@/renderer/domain/excel/excelTableFill';
+import { getExcelRowCells, type TableColumnMapping } from '@/renderer/domain/excel/excelColumnMapping';
 
 // Persist measured heights with the inserted rows so edit, preview, pagination
 // and PDF all use the same geometry, including wrapped generator names.

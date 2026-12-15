@@ -32,7 +32,7 @@ const shapePanelScreenshotPath = join(testRoot, 'markd-e2e-shape-panel.png');
 
 // Windows CI needs a visible native window: hidden-window compositor input
 // remains throttled even with Electron backgroundThrottling disabled.
-const hiddenTestWindow = !(process.env.CI && process.platform === 'win32');
+const hiddenTestWindow = !(process.env['CI'] && process.platform === 'win32');
 
 let electronApp: ElectronApplication;
 let window: Page;
@@ -59,11 +59,12 @@ test.beforeEach(async () => {
 
   await electronApp.evaluate(async ({ dialog }, paths) => {
     dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false });
-    dialog.showOpenDialog = async (_baseWindow, options) => ({
+    dialog.showOpenDialog = async (...args: [Electron.OpenDialogOptions] | [Electron.BaseWindow, Electron.OpenDialogOptions]) => ({
       canceled: false,
-      filePaths: [options?.filters?.some((filter) => filter.extensions?.some((extension) => extension === 'markd' || extension === 'kpdoc')) ? paths.projectPath : paths.imagePath]
+      filePaths: [(args.length === 2 ? args[1] : args[0]).filters?.some((filter) => filter.extensions?.some((extension) => extension === 'markd' || extension === 'kpdoc')) ? paths.projectPath : paths.imagePath]
     });
-    dialog.showSaveDialog = async (_baseWindow, options) => {
+    dialog.showSaveDialog = async (...args: [Electron.SaveDialogOptions] | [Electron.BaseWindow, Electron.SaveDialogOptions]) => {
+      const options = args.length === 2 ? args[1] : args[0];
       const isPdf = options?.filters?.some((filter) => filter.extensions?.includes('pdf'));
       const isTemplate = options?.filters?.some((filter) => filter.name === 'Шаблон MarkD');
       return {
@@ -176,11 +177,12 @@ const pdfPageCount = (path: string): number =>
 test('shows the MarkD project screen and preserves history across core actions', async () => {
   await expect.poll(() => electronApp.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.isVisible())).toBe(!hiddenTestWindow);
   await expect(window).toHaveTitle(/MarkD/);
-  await expect(window.getByText('MARKD', { exact: true })).toBeVisible();
+  await expect(window.getByRole('button', { name: 'К проектам' })).toHaveText('M');
+  await expect(window.locator('.app-header').getByText('MARKD', { exact: true })).toHaveCount(0);
   await expect(window.getByText('Выберите элемент, чтобы переместить его, изменить размер или настроить свойства.', { exact: true })).toHaveCount(0);
   await expect(elementToolbar().getByLabel('Фон страницы: HEX', { exact: true })).toBeVisible();
   await expect(window.getByRole('textbox', { name: 'Название документа', exact: true })).toBeVisible();
-  await expect.poll(() => window.evaluate(() => typeof window.desktop)).toBe('object');
+  await expect.poll(() => window.evaluate(() => typeof globalThis.window.desktop)).toBe('object');
   await expect(window.locator('.document-readout svg')).toHaveCount(0);
 
   await window.getByRole('button', { name: 'К проектам' }).click();
@@ -445,7 +447,7 @@ test('writes renderer diagnostics to the application data logs', async () => {
   const logPath = join(userDataPath, 'logs', `markd-${new Date().toISOString().slice(0, 10)}.log`);
   const marker = `e2e-renderer-log-${Date.now()}`;
   await window.evaluate((message) => {
-    window.dispatchEvent(new ErrorEvent('error', { message, error: new Error(message) }));
+    globalThis.dispatchEvent(new ErrorEvent('error', { message, error: new Error(message) }));
   }, marker);
   await expect.poll(() => existsSync(logPath) && readFileSync(logPath, 'utf8').includes(marker)).toBe(true);
 });
@@ -596,6 +598,7 @@ test('adds a dropped photo at the drop point', async () => {
   const droppedImage = window.getByTestId('image-element');
   await expect(droppedImage).toHaveCount(1);
   await expect(droppedImage.locator('img')).toBeVisible();
+  await expect(droppedImage.locator('img')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   const imageBox = await droppedImage.boundingBox();
   expect(imageBox).not.toBeNull();
   expect(Math.abs(imageBox!.x + imageBox!.width / 2 - clientX)).toBeLessThan(3);
@@ -659,7 +662,7 @@ test('opens one shape property popover at a time with keyboard dismissal', async
   await expect(form).toHaveAttribute('aria-expanded', 'false');
   await expect(form).toBeFocused();
   await openInspectorSection('Форма');
-  await window.getByText('MARKD', { exact: true }).click();
+  await window.getByRole('textbox', { name: 'Название документа', exact: true }).click();
   await expect(form).toHaveAttribute('aria-expanded', 'false');
   await expect(content).toBeHidden();
   expect(runtimeErrors).toEqual([]);
@@ -921,6 +924,7 @@ test('aligns table selections with Undo and save persistence', async () => {
 test('moves an image like other canvas components and restores it with Undo', async () => {
   await electronApp.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1024, 768));
   await addElement(/^Изображение/);
+  await expect(window.getByTestId('image-element').locator('img')).toBeVisible();
   const imageElement = window.getByTestId('image-element');
   const before = await positionOnPage(imageElement);
 
@@ -941,8 +945,132 @@ test('moves an image like other canvas components and restores it with Undo', as
   expect(runtimeErrors).toEqual([]);
 });
 
-test('keeps the full image and white transparent background after saving and reopening', async () => {
+test('shows the underlying page through transparent pixels in editing and preview', async () => {
+  const color = elementToolbar().getByLabel('Фон страницы: HEX', { exact: true });
+  await color.fill('#123456');
+  await color.press('Enter');
   await addElement(/^Изображение/);
+  const frame = window.getByTestId('image-element');
+  await expect(frame.locator('img')).toBeVisible();
+
+  // The square test icon has transparent corners and occupies the middle half of the 2:1 frame.
+  const checkPixels = async () => {
+    const png = await frame.screenshot();
+    const pixels = await window.evaluate(async encoded => {
+      const image = new Image();
+      image.src = 'data:image/png;base64,' + encoded;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const context = canvas.getContext('2d', { willReadFrequently: true })!;
+      context.drawImage(image, 0, 0);
+      const sample = (x: number, y: number) =>
+        Array.from(context.getImageData(x * image.width, y * image.height, 1, 1).data);
+      return { margin: sample(0.1, 0.5), corner: sample(0.27, 0.04), center: sample(0.5, 0.5) };
+    }, png.toString('base64'));
+    expect(pixels.corner).toEqual([18, 52, 86, 255]);
+    expect(pixels.margin).toEqual([18, 52, 86, 255]);
+    expect(pixels.center).not.toEqual(pixels.corner);
+  };
+  await checkPixels();
+  await window.getByRole('button', { name: 'Открыть предпросмотр' }).click();
+  await expect(frame).toHaveAttribute('data-render-mode', 'preview');
+  await checkPixels();
+  expect(runtimeErrors).toEqual([]);
+});
+
+test('removes baked-in image transparency squares on drop and on demand', async () => {
+  const page = window.getByTestId('editor-page').first().locator('.page');
+  const box = await page.boundingBox();
+  const dataTransfer = await window.evaluateHandle(async () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 180;
+    canvas.height = 90;
+    const context = canvas.getContext('2d')!;
+    for (let y = 0; y < 6; y++) {
+      for (let x = 0; x < 12; x++) {
+        context.fillStyle = (x + y) % 2 ? '#e6e6e6' : '#ffffff';
+        context.fillRect(x * 15, y * 15, 15, 15);
+      }
+    }
+    context.fillStyle = '#223344';
+    context.fillRect(40, 20, 100, 50);
+    const blob = await new Promise<Blob>(resolve => canvas.toBlob(result => resolve(result!)));
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([blob], 'grid.png', { type: 'image/png' }));
+    return transfer;
+  });
+  await page.dispatchEvent('drop', { dataTransfer, clientX: box!.x + 200, clientY: box!.y + 300 });
+  const image = window.getByTestId('image-element').locator('img');
+  await image.click();
+  const cutout = await image.getAttribute('src');
+  await window.getByRole('button', { name: 'Вернуть фон' }).click();
+  await expect(image).not.toHaveAttribute('src', cutout!);
+  await window.getByRole('button', { name: 'Скрыть фон' }).click();
+  await expect(image).toHaveAttribute('src', cutout!);
+});
+
+test('removes a solid backdrop and restores the original after reopening', async () => {
+  const original = await window.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 200;
+    canvas.height = 100;
+    const context = canvas.getContext('2d')!;
+    context.fillStyle = '#fefefe';
+    context.fillRect(0, 0, 200, 100);
+    context.fillStyle = '#192837';
+    context.fillRect(30, 20, 140, 60);
+    context.fillStyle = '#fefefe';
+    context.fillRect(80, 40, 40, 20);
+    return canvas.toDataURL('image/jpeg', 0.96);
+  });
+  await addElement(/^Изображение/);
+  await expect(window.getByTestId('image-element').locator('img')).toBeVisible();
+  await openGeometryFixture(project => {
+    project.pages[0].background = { type: 'color', value: '#123456' };
+    Object.assign(project.assets[0], { mimeType: 'image/jpeg', name: 'generator.jpg', dataUrl: original });
+  });
+  const image = window.getByTestId('image-element').locator('img');
+  const button = (name: string) => window.getByRole('button', { name, exact: true });
+  await image.click();
+  await button('Скрыть фон').click();
+  await expect(button('Вернуть фон')).toBeVisible();
+  const cutout = await image.getAttribute('src');
+  expect(cutout).toMatch(/^data:image\/png;base64,/);
+  const alpha = await image.evaluate(async (node: HTMLImageElement) => {
+    await node.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = node.naturalWidth;
+    canvas.height = node.naturalHeight;
+    const context = canvas.getContext('2d', { willReadFrequently: true })!;
+    context.drawImage(node, 0, 0);
+    return [5, 50, 100].map(x => context.getImageData(x, 50, 1, 1).data[3]);
+  });
+  expect(alpha).toEqual([0, 255, 255]);
+  await button('Отменить').click();
+  await expect(image).toHaveAttribute('src', original);
+  await button('Повторить').click();
+  await expect(image).toHaveAttribute('src', cutout!);
+  await saveFileFromMenu();
+  await expect(button('Сохранить')).toBeVisible();
+  const saved = projectSchema.parse(JSON.parse(readFileSync(projectPath, 'utf8')));
+  expect(saved.assets.map(asset => asset.dataUrl)).toEqual([original, cutout]);
+  await button('К проектам').click();
+  await button('Открыть проект markd-e2e-proposal').click();
+  await expect(image).toHaveAttribute('src', cutout!);
+  await button('PDF').click();
+  await expect(window.getByText(/PDF готов:/)).toBeVisible();
+  await test.info().attach('transparent-photo', { path: pdfPath, contentType: 'application/pdf' });
+  await image.click();
+  await button('Вернуть фон').click();
+  await expect(image).toHaveAttribute('src', original);
+  expect(runtimeErrors).toEqual([]);
+});
+
+test('keeps the full image transparent after saving and reopening', async () => {
+  await addElement(/^Изображение/);
+  await expect(window.getByTestId('image-element').locator('img')).toBeVisible();
   const imageElement = window.getByTestId('image-element');
   const page = window.getByTestId('editor-page').first().locator('.page');
   await imageElement.locator('img').click();
@@ -995,16 +1123,19 @@ test('keeps the full image and white transparent background after saving and reo
   await expect(window.getByTestId('editor-page').first().locator('.page')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
   await expect(reopenedImage).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   await expect(reopenedImage.locator('img')).toHaveCSS('object-fit', 'fill');
+  await expect(reopenedImage.locator('img')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
 
   await window.emulateMedia({ media: 'print' });
   await expect(window.getByTestId('editor-page').first().locator('.page')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
   await expect(reopenedImage).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   await expect(reopenedImage.locator('img')).toHaveCSS('object-fit', 'fill');
+  await expect(reopenedImage.locator('img')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   expect(runtimeErrors).toEqual([]);
 });
 
 test('snaps image resizing to page edges and shows smart guides', async () => {
   await addElement(/^Изображение/);
+  await expect(window.getByTestId('image-element').locator('img')).toBeVisible();
   const imageElement = window.getByTestId('image-element');
   await openGeometryFixture((project) => {
     project.pages[0].elements.find((element) => element.type === 'image')!.rect =
@@ -1161,10 +1292,10 @@ test('lists layer elements and exposes stacking actions', async () => {
   await expect(bringToFront).toBeVisible();
   await expect(sendToBack).toBeVisible();
   await expect(deleteElement).toBeVisible();
-  await expect(selectedElementRow).toHaveCSS('background-color', 'rgb(220, 233, 227)');
+  await expect(selectedElementRow).toHaveCSS('background-color', 'rgb(232, 238, 235)');
   await expect(tableItem).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   await expect(tableItem).toHaveCSS('outline-style', 'none');
-  await expect(selectedElementRow).toHaveCSS('box-shadow', 'rgb(30, 91, 73) 0px 0px 0px 2px inset');
+  await expect(selectedElementRow).toHaveCSS('box-shadow', 'rgb(68, 89, 87) 0px 0px 0px 2px inset');
   const selectedItemBounds = await tableItem.boundingBox();
   const actionBounds = await bringToFront.locator('..').boundingBox();
   expect(selectedItemBounds).not.toBeNull();
@@ -1258,7 +1389,7 @@ test('keeps toolbar popovers and document structure independently scrollable', a
   await expect(colors).toHaveAttribute('aria-expanded', 'false');
   await expect(colors).toBeFocused();
   await canvasPane.hover({ position: { x: 12, y: 12 } });
-  await expect(canvasPane).toHaveCSS('scrollbar-color', 'rgba(67, 72, 65, 0.28) rgba(0, 0, 0, 0)');
+  await expect(canvasPane).toHaveCSS('scrollbar-color', 'rgba(44, 49, 48, 0.32) rgba(0, 0, 0, 0)');
   await structure.hover({ position: { x: 20, y: 20 } });
   await expect(canvasPane).toHaveCSS('scrollbar-color', 'rgba(0, 0, 0, 0) rgba(0, 0, 0, 0)');
 

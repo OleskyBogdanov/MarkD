@@ -1,0 +1,35 @@
+.reservation-dialog {
+  width: min(660px, calc(100vw - 32px));
+  max-height: calc(100dvh - 48px);
+  border: 1px solid var(--line);
+  padding: 0;
+  border-radius: 14px;
+  color: var(--ink);
+  background: var(--paper);
+  box-shadow: var(--shadow);
+  overscroll-behavior: contain;
+}
+.reservation-dialog[open], .reservation-dialog form { display: flex; flex-direction: column; min-height: 0; }
+.reservation-dialog::backdrop { background: var(--backdrop); }
+.reservation-dialog h2 { font-size: 19px; overflow-wrap: anywhere; }
+.reservation-body { display: grid; gap: 16px; overflow: auto; padding: 20px; }
+.wh .reservation-body p { color: var(--muted); font-size: 13px; margin: 0; }
+.reservation-body p + p { margin-top: -10px; }
+.reservation-items { border-radius: 10px; border: 1px solid var(--line); background: var(--shell); }
+.reservation-item {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(125px, 30%) 104px auto;
+  align-items: center; gap: 14px; padding: 12px 14px; overflow-wrap: anywhere;
+}
+.reservation-item + .reservation-item { border-top: 1px solid var(--line); }
+.reservation-item .available { color: var(--success); }
+.reservation-item .shortage { color: var(--danger); }
+.wh .reservation-item input[aria-invalid="true"] { border-color: var(--danger); }
+.wh .reservation-body input, .wh .reservation-body select { font-weight: 450; }
+.reservation-dialog footer { color: var(--muted); font-size: 13px; }
+.reservation-dialog footer [role="alert"] { flex-basis: 100%; }
+.reservation-dialog footer .wh-primary { margin-left: auto; min-height: 40px; padding-inline: 20px; }
+@media (max-width: 560px) {
+  .reservation-item { grid-template-columns: 1fr 100px; gap: 10px; }
+  .reservation-item .wh-close { grid-area: 1 / 2; justify-self: end; }
+  .reservation-item > div { grid-column: 1 / -1; padding-right: 42px; grid-row: 1; }
+}

@@ -17,7 +17,7 @@ test.beforeEach(async () => {
   errors = [];
   app = await electron.launch({ args: ['.'], env: {
     ...process.env, NODE_ENV: 'production', MARKD_USER_DATA_DIR: join(directory, 'profile'),
-    MARKD_E2E_HEADLESS: process.env.CI && process.platform === 'win32' ? '0' : '1'
+    MARKD_E2E_HEADLESS: process.env['CI'] && process.platform === 'win32' ? '0' : '1'
   } });
   await app.evaluate(({ dialog }, { filePath, imagePath }) => {
     dialog.showSaveDialog = async () => ({ canceled: false, filePath });

@@ -20,7 +20,7 @@ test.beforeEach(async () => {
     cwd: process.cwd(),
     env: {
       ...process.env, NODE_ENV: 'production', MARKD_USER_DATA_DIR: join(root, 'user-data'),
-      MARKD_E2E_HEADLESS: process.env.CI && process.platform === 'win32' ? '0' : '1'
+      MARKD_E2E_HEADLESS: process.env['CI'] && process.platform === 'win32' ? '0' : '1'
     }
   });
   await app.evaluate(({ dialog }, filePath) => {

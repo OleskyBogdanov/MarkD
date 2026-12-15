@@ -122,7 +122,8 @@ export const selectFieldElementSchema = z.object({
 export const imageElementSchema = z.object({
   ...commonElementShape,
   type: z.literal('image'),
-  assetId: z.string().min(1)
+  assetId: z.string().min(1),
+  originalAssetId: z.string().min(1).optional()
 });
 
 export const shapeStyleSchema = z.object({
@@ -166,7 +167,15 @@ export const tableCellSchema = z.object({
   widthMm: z.number().positive(),
   style: tableCellStyleSchema.optional()
 });
-export const tableRowSchema = z.object({ id: z.string().min(1), cells: z.array(tableCellSchema).min(1) });
+export const specificationSchema = z.object({
+  model: z.string().min(1).max(200),
+  pdf: z.string().max(16 * 1024 * 1024).startsWith('JVBERi0').regex(/^[A-Za-z0-9+/]+={0,2}$/),
+  pageCount: z.int().min(1).max(50)
+});
+export type Specification = z.infer<typeof specificationSchema>;
+export const tableRowSchema = z.object({
+  id: z.string().min(1), cells: z.array(tableCellSchema).min(1), specification: specificationSchema.optional()
+});
 
 export const tableSchema = z.object({
   ...commonElementShape,
@@ -216,9 +225,18 @@ const metadataV4Schema = z.object({
   renderProfileVersion: z.literal(1).default(1)
 });
 
+const columnAssignment = z.union([
+  z.object({ source: z.enum(['skip', 'number', 'name', 'price', 'quantity', 'total']) }),
+  z.object({ source: z.literal('unit'), value: z.string().trim().min(1).max(64) })
+]);
+
 export const projectSchema = z.object({
   schemaVersion: z.literal(schemaVersion),
   metadata: metadataV4Schema,
+  tableFill: z.object({
+    tableId: z.string().min(1),
+    mapping: z.record(z.string().min(1), columnAssignment)
+  }).optional(),
   orientation: z.enum(['portrait', 'landscape']),
   layers: z.array(layerSchema).min(1),
   pages: z.array(pageSchema).min(1),
@@ -250,6 +268,10 @@ export const projectSchema = z.object({
       }
       if (element.type === 'image' && !assetIds.has(element.assetId)) {
         context.addIssue({ code: z.ZodIssueCode.custom, path: [...path, 'assetId'], message: 'Ресурс изображения не существует' });
+      }
+      if (element.type === 'image' && element.originalAssetId &&
+          (!assetIds.has(element.originalAssetId) || element.assetId === element.originalAssetId)) {
+        context.addIssue({ code: 'custom', path: [...path, 'originalAssetId'], message: 'Неверная ссылка на оригинал изображения' });
       }
       if (element.type === 'selectField' && element.selectedOptionId && !element.options.some((option) => option.id === element.selectedOptionId)) {
         context.addIssue({ code: z.ZodIssueCode.custom, path: [...path, 'selectedOptionId'], message: 'Выбранный вариант не существует' });

@@ -1,24 +1,16 @@
-import { AlertCircle, CheckCircle2, EyeOff, LoaderCircle } from 'lucide-react';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { mmToPx } from '@/renderer/domain/model';
-import type { ComponentProps, CSSProperties, PointerEvent } from 'react';
-import type { KpProject, RenderMode } from '@/renderer/domain/model';
-import { InspectorResizeHandle } from '@/renderer/components/InspectorResizeHandle';
-import { Toolbar } from '@/renderer/components/Toolbar';
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
+import { mmToPx, type KpProject, type RenderMode } from '@/renderer/domain/model';
 import { useEditorStore } from '@/renderer/store/useEditorStore';
-import { registerPendingEdit } from '@/renderer/domain/pendingEdits';
-import { EditorSidebar } from './EditorSidebar';
-import { ElementToolbar } from './ElementToolbar';
-import { EditorStatusBar } from './EditorStatusBar';
-import { ProjectCanvas } from './ProjectCanvas';
+import { EditorHeader, PreviewHeader } from './header/EditorHeader';
+import type { ToolbarProps } from './header/Toolbar';
+import { EditorSidebar } from './sidebar/EditorSidebar';
+import { InspectorResizeHandle } from './sidebar/InspectorResizeHandle';
+import { ElementToolbar } from './inspector/ElementToolbar';
+import { EditorStatusBar } from './status/EditorStatusBar';
+import { OperationToast } from './status/OperationToast';
+import { ProjectCanvas } from './canvas/ProjectCanvas';
+import type { OperationState } from './useDocumentSession';
 import './editor-workspace.css';
-
-export type OperationKind = 'idle' | 'saving' | 'exporting' | 'success' | 'error';
-
-export type OperationState = {
-  kind: OperationKind;
-  message: string;
-};
 
 type EditorWorkspaceProps = {
   project: KpProject;
@@ -26,100 +18,11 @@ type EditorWorkspaceProps = {
   zoom: number;
   inspectorWidth: number;
   operation: OperationState;
-  toolbarProps: Omit<ComponentProps<typeof Toolbar>, 'sidebarVisible' | 'onToggleStructure'>;
+  toolbarProps: ToolbarProps;
   onInspectorWidthChange: (width: number) => void;
   onShowProjects: () => void;
   onTogglePreview: () => void;
   onZoomChange: (zoom: number) => void;
-};
-
-const EditorHeader = ({
-  project,
-  toolbarProps,
-  onShowProjects,
-  sidebarVisible,
-  onToggleStructure
-}: Pick<EditorWorkspaceProps, 'project' | 'toolbarProps' | 'onShowProjects'> &
-  Pick<ComponentProps<typeof Toolbar>, 'sidebarVisible' | 'onToggleStructure'>) => {
-  const [titleDraft, setTitleDraft] = useState<string | null>(null);
-  const titleDraftRef = useRef<string | null>(null);
-  const composingTitle = useRef(false);
-  const commitTitle = useCallback((): void => {
-    const title = titleDraftRef.current;
-    if (title === null) return;
-    useEditorStore.getState().updateProjectTitle(title);
-    titleDraftRef.current = null;
-    setTitleDraft(null);
-  }, []);
-  useLayoutEffect(() => registerPendingEdit({ flush: commitTitle, isComposing: () => composingTitle.current }), [commitTitle]);
-
-  return <header className="app-header">
-    <div className="brand-lockup">
-      <button type="button" className="brand-mark brand-home-button" aria-label="К проектам" title="К проектам" onClick={onShowProjects}>M</button>
-      <div>
-        <span className="brand-name">MARKD</span>
-        <h1 title={project.metadata.title} aria-label={project.metadata.title}>
-          <input className="document-title-input" aria-label="Название документа" maxLength={120}
-            value={titleDraft ?? project.metadata.title} spellCheck={false}
-            onChange={(event) => { titleDraftRef.current = event.currentTarget.value; setTitleDraft(event.currentTarget.value); }}
-            onBlur={() => { if (!composingTitle.current) commitTitle(); }}
-            onCompositionStart={() => { composingTitle.current = true; }}
-            onCompositionEnd={(event) => {
-              composingTitle.current = false;
-              titleDraftRef.current = event.currentTarget.value;
-              setTitleDraft(event.currentTarget.value);
-              if (document.activeElement !== event.currentTarget) commitTitle();
-            }}
-            onKeyDown={(event) => {
-              if (event.nativeEvent.isComposing) return;
-              if (event.key === 'Escape') {
-                event.preventDefault();
-                titleDraftRef.current = null;
-                setTitleDraft(null);
-                event.currentTarget.blur();
-              }
-              if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur(); }
-            }} />
-        </h1>
-      </div>
-    </div>
-
-    <Toolbar {...toolbarProps} sidebarVisible={sidebarVisible} onToggleStructure={onToggleStructure} />
-  </header>;
-};
-
-const PreviewHeader = ({
-  onTogglePreview
-}: Pick<EditorWorkspaceProps, 'onTogglePreview'>) => (
-  <header className="preview-header" aria-label="Панель предпросмотра">
-    <span>Предпросмотр документа</span>
-    <div>
-      <button type="button" className="exit-preview-button" aria-label="Вернуться к редактированию" title="Вернуться к редактированию" onClick={onTogglePreview}><EyeOff size={16} aria-hidden="true" /> Вернуться</button>
-    </div>
-  </header>
-);
-
-const OperationToast = ({ operation }: Pick<EditorWorkspaceProps, 'operation'>) => {
-  const isIdle = operation.kind === 'idle';
-  const icon = isIdle
-    ? null
-    : operation.kind === 'success'
-      ? <CheckCircle2 size={17} aria-hidden="true" />
-      : operation.kind === 'error'
-        ? <AlertCircle size={17} aria-hidden="true" />
-        : <LoaderCircle className="spin" size={17} aria-hidden="true" />;
-
-  return (
-    <div
-      className={isIdle ? 'sr-only' : `status-toast status-${operation.kind}`}
-      role="status"
-      aria-live="polite"
-      aria-atomic="true"
-    >
-      {icon}
-      <span>{operation.message}</span>
-    </div>
-  );
 };
 
 export const EditorWorkspace = ({
@@ -139,6 +42,13 @@ export const EditorWorkspace = ({
   const [sidebarVisible, setSidebarVisible] = useState(() => window.innerWidth > 760);
   const shellRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLElement>(null);
+  const previewButton = useRef<HTMLButtonElement>(null);
+  const previousMode = useRef(renderMode);
+  useEffect(() => {
+    if (renderMode === 'preview' && previousMode.current === 'edit') canvasRef.current?.focus();
+    if (renderMode === 'edit' && previousMode.current === 'preview') previewButton.current?.focus();
+    previousMode.current = renderMode;
+  }, [renderMode]);
   useEffect(() => {
     const query = window.matchMedia('(max-width: 760px)');
     const onChange = (): void => setSidebarVisible(!query.matches);
@@ -192,8 +102,7 @@ export const EditorWorkspace = ({
       style={{ '--inspector-width': `${inspectorWidth}px` } as CSSProperties}
     >
       {renderMode === 'edit' ? (
-        <EditorHeader project={project} toolbarProps={toolbarProps} onShowProjects={onShowProjects}
-          sidebarVisible={sidebarVisible} onToggleStructure={() => setSidebarVisible(value => !value)} />
+        <EditorHeader title={project.metadata.title} toolbarProps={toolbarProps} onShowProjects={onShowProjects} />
       ) : renderMode === 'preview' ? (
         <PreviewHeader onTogglePreview={onTogglePreview} />
       ) : null}
@@ -203,19 +112,25 @@ export const EditorWorkspace = ({
         <section
           ref={canvasRef}
           className="canvas-col"
+          tabIndex={renderMode === 'print' ? undefined : 0}
+          onKeyDown={isPreview ? event => {
+            if (event.key === 'Escape' && event.target === event.currentTarget) onTogglePreview();
+          } : undefined}
           aria-label="Рабочая область документа"
           onPointerDown={renderMode === 'edit' ? handleCanvasPointerDown : undefined}
         >
           <ProjectCanvas project={project} zoom={zoom} renderMode={renderMode} />
         </section>
-        {renderMode === 'edit' && sidebarVisible ? (
-          <>
+        {renderMode === 'edit' && (
+          <div className="structure-slot" id="editor-structure" inert={!sidebarVisible}>
             <InspectorResizeHandle width={inspectorWidth} onChange={onInspectorWidthChange} />
             <EditorSidebar />
-          </>
-        ) : null}
+          </div>
+        )}
       </main>
-      {renderMode !== 'print' ? <EditorStatusBar zoom={zoom} isPreview={isPreview} onZoomChange={onZoomChange} onFit={fit} /> : null}
+      {renderMode !== 'print' ? <EditorStatusBar zoom={zoom} isPreview={isPreview} previewButton={previewButton} onZoomChange={onZoomChange} onFit={fit}
+        onTogglePreview={onTogglePreview} sidebarVisible={sidebarVisible}
+        onToggleStructure={() => setSidebarVisible(value => !value)} /> : null}
       {renderMode !== 'print' ? <OperationToast operation={operation} /> : null}
     </div>
   );

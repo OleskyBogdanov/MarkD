@@ -4,9 +4,11 @@ import { randomUUID } from 'node:crypto';
 import { basename, extname, join } from 'node:path';
 import { z } from 'zod';
 import { IPC_CHANNEL, type RecentProjectSummary, type SaveProjectArgs } from '../../shared/ipc-channels.js';
+import { insertSpecifications } from '../export/insertSpecifications.js';
 import { projectSchema } from '../../shared/projectSchema.js';
 import { assertRendererOrigin, registerIpcChannel } from './ipcRegistry.js';
 import { registerExcelImportIpc } from './excelImportIpc.js';
+import { registerWarehouseIpc } from './warehouseIpc.js';
 import { defaultPdfPath, defaultProjectPath, defaultTemplatePath, ensureMarkdDirectories } from '../storage/markdPaths.js';
 import { readRecovery, writeRecovery, clearRecovery } from '../storage/recoveryService.js';
 import { writeLog } from '../logging/appLogger.js';
@@ -191,6 +193,7 @@ export const openProjectFromPath = (filePath: string): { path: string; snapshot:
 
 export const registerIpcHandlers = (): void => {
   registerExcelImportIpc();
+  registerWarehouseIpc();
   ipcMain.handle(IPC_CHANNEL.CONFIRM_SAVE, async event => {
     const window = withMainWindowFromEvent(event);
     const result = await dialog.showMessageBox(window, {
@@ -393,12 +396,16 @@ export const registerIpcHandlers = (): void => {
       ])
     `);
 
-    const pdfData = await window.webContents.printToPDF({
+    const sourceIds = z.array(z.string()).parse(await window.webContents.executeJavaScript(
+      "Array.from(document.querySelectorAll('.pages-list .page-item'), page => page.dataset.pageId)"
+    ));
+    const printed = await window.webContents.printToPDF({
       printBackground: true,
       pageSize: 'A4',
       landscape: project.orientation === 'landscape'
     });
 
+    const pdfData = await insertSpecifications(printed, project, sourceIds);
     if (pdfData.byteLength > MAX_PDF_BYTES) {
       throw new Error('Слишком большой PDF (лимит 64 МБ).');
     }

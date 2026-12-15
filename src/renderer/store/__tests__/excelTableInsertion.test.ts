@@ -1,3 +1,5 @@
+import { buildPaginatedPages } from '@/renderer/features/editor/canvas/pagination';
+import { planInserts } from '@/shared/specifications';
 import { beforeEach, expect, test } from 'vitest';
 import { projectSchema, type KpTableElement } from '@/renderer/domain/model';
 import { useEditorStore } from '../useEditorStore';
@@ -221,4 +223,33 @@ test('rejects an out-of-range measured height without inserting earlier rows', (
     ...insertion, rows: [{ ...rows[0], rowHeightPx: 72 }, { ...rows[1], rowHeightPx: 97 }]
   })).toThrow('Высота импортированной строки');
   expect(useEditorStore.getState()).toBe(before);
+});
+
+test('keeps offline sheets in row order after overflow and before the next page', () => {
+  const specification = { model: 'AD-20-R', pdf: 'JVBERi0xLjc=', pageCount: 3 };
+  const second = { ...specification, model: 'AD-24-R', pageCount: 2 };
+  useEditorStore.getState().insertExcelRows({ ...insertion, rows: [
+    { ...rows[0], specification }, ...Array.from({ length: 28 }, () => rows[1]), { ...rows[1], specification: second }
+  ] });
+  const project = projectSchema.parse(JSON.parse(JSON.stringify(useEditorStore.getState().project)));
+  const source = project.pages[0];
+  project.pages.push({ ...source, id: 'later-page', elements: [] });
+  const render = () => buildPaginatedPages(project);
+  const pages = render();
+  const ids = pages.filter(page => !page.sheet).map(page => page.sourcePageId);
+  expect(ids.length).toBeGreaterThan(2);
+  expect(pages.at(-1)?.id).toBe('later-page');
+  expect(pages.slice(-6, -1).map(page => page.sheet?.number)).toEqual([1, 2, 3, 1, 2]);
+  expect(planInserts(project, ids)).toEqual([
+    { after: ids.length - 1, specification }, { after: ids.length - 1, specification: second }
+  ]);
+  const table = source.elements.find(element => element.type === 'table')!;
+  const last = table.rows.pop()!;
+  table.rows.splice(1, 0, last);
+  expect(render().filter(page => page.sheet)[0].sheet?.specification.model).toBe(second.model);
+  table.rows.splice(1, 1);
+  expect(render().filter(page => page.sheet)).toHaveLength(3);
+  project.layers[0].visible = false;
+  expect(render().filter(page => page.sheet)).toHaveLength(0);
+  expect(planInserts(project, [source.id, 'later-page'])).toEqual([]);
 });

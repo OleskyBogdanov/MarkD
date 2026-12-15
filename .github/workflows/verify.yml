@@ -1,6 +1,22 @@
 name: Verify desktop
 on: [push, pull_request, workflow_dispatch]
 jobs:
+  warehouse:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: warehouse/pom.xml
+      - name: Test warehouse with isolated PostgreSQL
+        run: sh warehouse/check.sh
+
   verify:
     strategy:
       fail-fast: false

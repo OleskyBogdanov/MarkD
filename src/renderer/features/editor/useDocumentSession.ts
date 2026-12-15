@@ -3,7 +3,13 @@ import { migrateProject, serializeProject } from '@/renderer/domain/model';
 import { flushPendingEdits } from '@/renderer/domain/pendingEdits';
 import { useEditorStore } from '@/renderer/store/useEditorStore';
 import type { OpenProjectResult, RecoveryRecord } from '@/shared/ipc-channels';
-import type { OperationState } from './EditorWorkspace';
+
+export type OperationKind = 'idle' | 'saving' | 'exporting' | 'success' | 'error';
+
+export type OperationState = {
+  kind: OperationKind;
+  message: string;
+};
 
 export const documentError = (error: unknown): string => {
   const message = error instanceof Error ? error.message : 'Неизвестная ошибка.';

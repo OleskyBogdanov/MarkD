@@ -6,7 +6,7 @@ import { expect, test } from '@playwright/test';
 import { _electron as electron, type ElectronApplication, type Locator, type Page } from 'playwright';
 
 // Hidden native windows cannot reliably receive compositor input on Windows CI.
-const hiddenTestWindow = !(process.env.CI && process.platform === 'win32');
+const hiddenTestWindow = !(process.env['CI'] && process.platform === 'win32');
 
 let app: ElectronApplication;
 let page: Page;
@@ -118,23 +118,28 @@ test('header and footer contain their controls without overlapping the document 
     header.getByRole('button', { name: 'Отменить', exact: true }),
     header.getByRole('button', { name: 'Повторить', exact: true }),
     header.getByRole('button', { name: 'Добавить', exact: true }),
-    header.getByRole('button', { name: 'Открыть предпросмотр', exact: true }),
-    header.getByRole('button', { name: 'Структура', exact: true }),
     header.getByRole('button', { name: /^Сохранить(?: ·)?$/ }),
     header.getByRole('button', { name: /PDF/ })
   ];
   const footerControls = [
     footer().getByRole('combobox', { name: 'Текущая страница', exact: true }),
     footer().getByRole('button', { name: 'Действия со страницей', exact: true }),
+    footer().getByRole('button', { name: 'Открыть предпросмотр', exact: true }),
     footer().getByRole('button', { name: /^Уменьшить(?: масштаб)?$/ }),
     footer().getByRole('button', { name: /^Увеличить(?: масштаб)?$/ }),
     footer().getByText(/^\d+%$/),
     footer().getByRole('button', { name: 'По ширине', exact: true }),
-    footer().getByRole('button', { name: 'Вся страница', exact: true })
+    footer().getByRole('button', { name: 'Вся страница', exact: true }),
+    footer().getByRole('button', { name: 'Структура', exact: true })
   ];
 
-  for (const viewport of [{ width: 1440, height: 900 }, { width: 700, height: 560 }]) {
+  const title = header.getByRole('textbox', { name: 'Название документа' });
+  const titleSize = await title.evaluate(node => getComputedStyle(node).fontSize);
+  for (const width of [1440, 1140, 900, 700, 390]) {
+    const viewport = { width, height: width === 700 ? 560 : 900 };
     await page.setViewportSize(viewport);
+    await expect(title).toHaveCSS('font-size', titleSize);
+    await expect(header.getByText('MARKD', { exact: true })).toHaveCount(0);
     for (const control of [...headerControls, ...footerControls]) await expect(control).toBeVisible();
     await expect(async () => {
       const [headerBox, toolbarBox, canvasBox, footerBox] = await Promise.all([
@@ -158,6 +163,38 @@ test('header and footer contain their controls without overlapping the document 
     }).toPass();
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   }
+});
+
+test('structure collapses without leaving focusable layers or shrinking the narrow canvas', async () => {
+  const button = footer().getByRole('button', { name: 'Структура' });
+  const canvas = page.getByRole('region', { name: 'Рабочая область документа' });
+  const width = () => canvas.evaluate(node => node.getBoundingClientRect().width);
+  await page.setViewportSize({ width: 1385, height: 900 });
+  await expect(button).toHaveAttribute('aria-expanded', 'true');
+  const initial = await width();
+  await button.click();
+  await expect(button).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByRole('complementary', { name: 'Структура документа' })).toHaveCount(0);
+  await expect.poll(width).toBe(1385);
+  await button.click();
+  await expect.poll(width).toBe(initial);
+  await page.setViewportSize({ width: 700, height: 560 });
+  await expect(button).toHaveAttribute('aria-expanded', 'false');
+  await button.click();
+  await expect(page.getByRole('complementary', { name: 'Структура документа' })).toBeVisible();
+  expect(await width()).toBe(700);
+});
+
+test('preview is keyboard scrollable and Escape restores focus to the preview button', async () => {
+  const button = footer().getByRole('button', { name: 'Открыть предпросмотр', exact: true });
+  const canvas = page.getByRole('region', { name: 'Рабочая область документа' });
+  await page.setViewportSize({ width: 1024, height: 720 });
+  await button.press('Enter');
+  await expect(canvas).toBeFocused();
+  await page.keyboard.press('PageDown');
+  await expect.poll(() => canvas.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
+  await page.keyboard.press('Escape');
+  await expect(button).toBeFocused();
 });
 
 test('footer zoom and fit change the page size and remain usable in preview', async () => {

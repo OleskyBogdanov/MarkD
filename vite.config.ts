@@ -2,7 +2,9 @@ import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import { resolve } from 'path';
 
-export default defineConfig({
+const previewHost = '127.0.0.1:4173';
+
+export default defineConfig(({ mode }) => ({
   plugins: [react()],
   resolve: {
     alias: {
@@ -10,10 +12,26 @@ export default defineConfig({
     }
   },
   build: {
-    outDir: 'dist/renderer',
+    outDir: mode === 'warehouse-web' ? 'node_modules/.cache/markd-web' : 'dist/renderer',
     emptyOutDir: true,
-    sourcemap: true
+    sourcemap: mode !== 'warehouse-web'
   },
+  preview: mode === 'warehouse-web' ? {
+    host: '127.0.0.1',
+    port: 4173,
+    strictPort: true,
+    cors: false,
+    headers: { 'X-Frame-Options': 'DENY', 'Cache-Control': 'no-store' },
+    proxy: {
+      '^/api/(login|logout|stock|specifications(/[a-f0-9-]{36}/[a-f0-9]{64})?|products|staff|movements|reservations(/[a-f0-9-]{36}/(file|cancel))?)$': {
+        target: 'http://127.0.0.1:18083',
+        bypass(req) {
+          if (req.headers.host !== previewHost || req.headers['x-markd-web'] !== '1' ||
+              (req.headers.origin && req.headers.origin !== 'http://' + previewHost)) return false;
+        }
+      }
+    }
+  } : undefined,
   server: {
     host: '127.0.0.1',
     port: 40173,
@@ -22,4 +40,4 @@ export default defineConfig({
   test: {
     include: ['src/**/*.test.ts']
   }
-});
+}));

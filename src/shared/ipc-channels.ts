@@ -1,4 +1,5 @@
 import type { ExcelCatalog } from './excelCatalog.js';
+import type { WarehouseCommand, WarehouseResult } from './warehouse.js';
 
 export const IPC_CHANNEL = {
   OPEN_PROJECT: 'project:open',
@@ -8,6 +9,7 @@ export const IPC_CHANNEL = {
   SAVE_TEMPLATE: 'project:saveTemplate',
   IMPORT_IMAGE: 'file:importImage',
   IMPORT_EXCEL: 'file:importExcel',
+  WAREHOUSE: 'warehouse:command',
   EXPORT_PDF: 'project:exportPdf',
   NEW_DOC: 'project:new',
   GET_RECENT: 'project:recent',
@@ -67,6 +69,7 @@ export interface DesktopApi {
   saveTemplate: (snapshot: string) => Promise<string | null>;
   importImage: () => Promise<ImportImageResult | null>;
   importExcel: () => Promise<ExcelCatalog | null>;
+  warehouse: (command: WarehouseCommand) => Promise<WarehouseResult>;
   exportPdf: (snapshot: string) => Promise<string | null>;
   getRecentProjects: () => Promise<RecentProjectSummary[]>;
   setDirtyState: (dirty: boolean) => void;

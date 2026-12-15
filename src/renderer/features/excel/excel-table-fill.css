@@ -11,7 +11,7 @@
   overflow: hidden;
 }
 
-.excel-fill-dialog::backdrop { background: rgb(35 36 31 / 38%); }
+.excel-fill-dialog::backdrop { background: var(--backdrop); }
 .excel-fill-dialog::selection,
 .excel-fill-dialog ::selection { color: var(--paper); background: var(--accent); }
 .excel-fill-dialog input { caret-color: var(--accent-dark); }
@@ -64,10 +64,8 @@
 .excel-fill-dialog input:disabled { opacity: 0.65; }
 .excel-field { min-width: 0; display: grid; gap: 8px; font-size: 13px; font-weight: 650; }
 .excel-field > select { width: 100%; min-width: 0; }
-.excel-destination > .excel-field { max-width: 620px; }
-.excel-column-mapping { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 16px; }
-.excel-column-setting { min-width: 0; display: grid; align-content: start; gap: 12px; }
-.excel-column-setting input { width: 100%; min-width: 0; }
+.excel-target-row { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; font-size: 14px; }
+.excel-target-row strong { overflow-wrap: anywhere; }
 .excel-number { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .excel-quantity { width: 80px; }
 .excel-avr-choice { display: flex; align-items: center; gap: 6px; min-height: 36px; white-space: nowrap; }
@@ -106,7 +104,6 @@
   .excel-catalog-table td:last-child { position: static; box-shadow: none; }
   .excel-catalog-table th:first-child,
   .excel-catalog-table th:last-child { left: auto; right: auto; box-shadow: none; }
-  .excel-column-mapping { grid-template-columns: minmax(0, 1fr); }
   .excel-fill-footer { flex-wrap: wrap; padding: 12px 16px; }
   .excel-fill-footer > div { margin-left: auto; }
 }

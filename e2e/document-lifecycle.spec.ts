@@ -7,7 +7,7 @@ import { _electron as electron, type ElectronApplication, type Page } from 'play
 
 // Windows CI needs a visible native window: hidden-window compositor input
 // remains throttled even with Electron backgroundThrottling disabled.
-const hiddenTestWindow = !(process.env.CI && process.platform === 'win32');
+const hiddenTestWindow = !(process.env['CI'] && process.platform === 'win32');
 
 let app: ElectronApplication;
 let page: Page;
@@ -95,7 +95,7 @@ test('save-dialog cancellation and write errors keep the document open', async (
   await text.fill('Keep me');
   await app.evaluate(({ dialog }) => {
     dialog.showMessageBox = async () => ({ response: 0, checkboxChecked: false });
-    dialog.showSaveDialog = async () => ({ canceled: true, filePath: undefined });
+    dialog.showSaveDialog = async () => ({ canceled: true, filePath: '' });
   });
   expect(await closeAndWaitForDecision()).toBe(false);
   await expect(page.locator('[inert]')).toHaveCount(0);

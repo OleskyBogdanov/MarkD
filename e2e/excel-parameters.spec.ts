@@ -18,7 +18,7 @@ for (const width of [1440, 390]) {
       args: ['.'],
       env: {
         ...process.env, NODE_ENV: 'production', MARKD_USER_DATA_DIR: join(directory, 'profile'),
-        MARKD_E2E_HEADLESS: process.env.CI && process.platform === 'win32' ? '0' : '1'
+        MARKD_E2E_HEADLESS: process.env['CI'] && process.platform === 'win32' ? '0' : '1'
       }
     });
     const errors: string[] = [];
@@ -120,7 +120,7 @@ test('total stock adds both variants, preserves missing values and zero, and ign
     args: ['.'],
     env: {
       ...process.env, NODE_ENV: 'production', MARKD_USER_DATA_DIR: join(directory, 'profile'),
-      MARKD_E2E_HEADLESS: process.env.CI && process.platform === 'win32' ? '0' : '1'
+      MARKD_E2E_HEADLESS: process.env['CI'] && process.platform === 'win32' ? '0' : '1'
     }
   });
   try {

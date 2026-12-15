@@ -1,6 +1,6 @@
 import { useId } from 'react';
-import type { ExcelTableColumn } from './excelTableFill';
-import type { ExcelColumnAssignment, ExcelColumnSource, TableColumnMapping } from './excelColumnMapping';
+import type { ExcelTableColumn } from '@/renderer/domain/excel/excelTableFill';
+import type { ExcelColumnAssignment, ExcelColumnSource, TableColumnMapping } from '@/renderer/domain/excel/excelColumnMapping';
 
 const options: readonly { value: ExcelColumnSource; label: string }[] = [
   { value: 'skip', label: 'Не заполнять' },

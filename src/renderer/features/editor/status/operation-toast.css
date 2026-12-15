@@ -1,0 +1,7 @@
+.status-toast { position: fixed; left: 22px; bottom: 64px; z-index: 90; max-width: min(460px, calc(100vw - var(--inspector-width) - 44px)); display: flex; align-items: center; gap: 10px; border: 1px solid rgba(var(--ink-rgb), 0.12); border-radius: 10px; padding: 11px 14px; color: var(--paper); background: rgba(var(--ink-rgb), 0.94); box-shadow: 0 5px 16px rgba(var(--ink-rgb), 0.12); font-size: 12px; font-weight: 650; backdrop-filter: blur(14px); animation: toast-in 220ms ease-out both; }
+.status-success { background: var(--accent-dark); }
+.status-error { background: var(--danger); }
+@keyframes toast-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+@media (max-width: 760px) {
+  .app-shell .status-toast { bottom: 104px; max-width: calc(100vw - 44px); }
+}

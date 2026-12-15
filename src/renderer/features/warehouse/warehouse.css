@@ -1,0 +1,84 @@
+.wh {
+  width: min(1180px, calc(100vw - 32px));
+  max-width: none;
+  padding: 0;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+  font-size: 14px;
+  max-height: calc(100dvh - 32px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+.wh[open], .wh-content { display: flex; flex-direction: column; min-height: 0; }
+.wh:has(.wh-catalog) { height: min(1120px, calc(100dvh - 32px)); }
+.wh:has(.wh-catalog) :is(.wh-content, .wh-body) { flex: 1 1 auto; }
+.wh:has(.wh-login, .wh-retry, .wh-opening) { width: min(460px, calc(100vw - 32px)); }
+.wh:has(.wh-opening) { animation: wh-show-loading 0s 200ms backwards; }
+@keyframes wh-show-loading { from { opacity: 0; } to { opacity: 1; } }
+.wh::backdrop { background: var(--backdrop); }
+.wh-content { overflow: hidden; }
+.wh header, .wh nav, .wh footer {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--line);
+}
+.wh header { color: var(--muted); font-size: 13px; }
+.wh-symbol, .wh-demo {
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--accent-soft); color: var(--accent-dark);
+}
+.wh-symbol { width: 36px; height: 36px; border-radius: 10px; }
+.wh-demo { font-size: 12px; font-weight: 600; padding: 4px 9px; border-radius: 16px; }
+.wh h2 { margin: 0 auto 0 0; font-size: 22px; color: var(--ink); }
+.wh h3 { font-size: 18px; margin: 16px 0; }
+.wh nav { padding-block: 8px; background: var(--shell); }
+.wh nav button[aria-pressed] { border-color: transparent; background: transparent; color: var(--muted); padding-inline: 16px; }
+.wh nav button[aria-pressed="true"] { background: var(--paper); border-color: var(--line); color: var(--accent-dark); box-shadow: 0 1px 3px rgba(var(--ink-rgb), 0.08); }
+.wh nav button:not([aria-pressed]) { margin-left: auto; }
+.wh :is(.wh-body, .wh-login, .wh-retry, .wh-opening) { padding: 16px 20px; overflow: auto; overscroll-behavior: contain; }
+.wh footer { border: 0; border-top: 1px solid var(--line); }
+.wh > footer:has(> [role="status"]:only-child:empty) { display: none; }
+.wh label { display: grid; gap: 6px; min-width: 0; font-weight: 550; font-size: 13px; }
+.wh label.wh-check { display: flex; align-items: center; gap: 10px; }
+.wh input, .wh select, .wh button {
+  font: inherit;
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: var(--control-radius);
+  background: var(--paper);
+  padding: 7px 10px;
+  min-height: 36px;
+  max-width: 100%;
+  min-width: 0;
+}
+.wh input:not([type="checkbox"]) { width: 100%; }
+.wh input[type="checkbox"] { width: 20px; height: 20px; min-height: 20px; margin: 0; cursor: pointer; accent-color: var(--accent); }
+.wh button { cursor: pointer; font-size: 13px; font-weight: 600; }
+.wh button:hover:enabled { background: var(--accent-soft); }
+.wh button.wh-primary { background: var(--accent); color: var(--paper); border-color: var(--accent); }
+.wh button.wh-primary:hover:enabled { background: var(--accent-dark); }
+.wh button:disabled { opacity: .55; cursor: default; }
+.wh .wh-close { display: grid; place-items: center; }
+.wh :focus-visible { outline: 2px solid var(--accent-dark); outline-offset: 2px; }
+.wh table { margin-top: 16px; border: 1px solid var(--line); border-radius: 8px; width: 100%; text-align: left; border-collapse: separate; border-spacing: 0; font-variant-numeric: tabular-nums; }
+.wh td, .wh th { padding: 10px 12px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; min-width: 85px; }
+.wh thead th { position: sticky; top: 0; background: var(--shell); font-size: 12px; z-index: 1; }
+.wh table:not(.wh-catalog) :is(th:first-child, td:last-child, td:nth-child(3)) { min-width: 155px; }
+.wh thead th:first-child { border-top-left-radius: 8px; }
+.wh thead th:last-child { border-top-right-radius: 8px; }
+.wh tbody tr:last-child > * { border-bottom: none; }
+.wh tbody strong { color: var(--accent-dark); }
+.wh small { display: block; margin-top: 3px; font-weight: 400; }
+.wh p { line-height: 1.5; margin: 10px 0; }
+.wh td button { margin: 2px; }
+.wh [role="alert"] { color: var(--danger); display: block; overflow-wrap: anywhere; }
+@media (max-width: 600px) {
+  .wh header, .wh nav, .wh footer, .wh .wh-body { padding: 10px; }
+}

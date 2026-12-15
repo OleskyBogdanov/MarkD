@@ -2,7 +2,7 @@ import { Check } from 'lucide-react';
 import { useId } from 'react';
 import { Button } from '@/renderer/components/ui/button';
 import type { ExcelCatalogProduct } from '@/shared/excelCatalog';
-import { formatExcelMoney, type ExcelProductChoice } from './excelTableFill';
+import { formatExcelMoney, type ExcelProductChoice } from '@/renderer/domain/excel/excelTableFill';
 import { excelProductColumns } from './excelProductColumns';
 
 type ExcelProductRowProps = {

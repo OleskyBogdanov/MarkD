@@ -1,0 +1,9 @@
+name: markd-warehouse-demo
+services:
+  api:
+    environment:
+      SPRING_PROFILES_ACTIVE: demo
+      DEMO_PASSWORD: ${DEMO_PASSWORD:?Set DEMO_PASSWORD}
+      DEMO_FILE: /demo/catalog.json
+    volumes:
+      - ./demo/catalog.json:/demo/catalog.json:ro

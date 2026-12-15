@@ -1,4 +1,4 @@
-import type { PointerEvent as ReactPointerEvent } from 'react';
+import { type PointerEvent as ReactPointerEvent } from 'react';
 import type { KpAsset, KpImageElement, KpRect, RenderMode } from '@/renderer/domain/model';
 import { ElementFrame } from './ElementFrame';
 import './image-element.css';
@@ -47,7 +47,8 @@ export const ImageElementRenderer = ({
     onResizeStart={onResizeStart}
   >
     {asset?.dataUrl ? (
-      <img src={asset.dataUrl} alt={asset.name ? `Изображение: ${asset.name}` : 'Изображение коммерческого предложения'} decoding="sync" />
+      <img src={asset.dataUrl} decoding="sync"
+        alt={asset.name ? `Изображение: ${asset.name}` : 'Изображение коммерческого предложения'} />
     ) : (
       <span className="missing-image">Изображение недоступно</span>
     )}

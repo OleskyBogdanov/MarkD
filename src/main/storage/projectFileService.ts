@@ -61,7 +61,9 @@ const removeOrphanAssets = (project: KpProject): KpProject => {
   const referencedAssetIds = new Set<string>();
   for (const page of project.pages) {
     for (const element of page.elements) {
-      if (element.type === 'image') referencedAssetIds.add(element.assetId);
+      if (element.type !== 'image') continue;
+      referencedAssetIds.add(element.assetId);
+      if (element.originalAssetId) referencedAssetIds.add(element.originalAssetId);
     }
   }
   return { ...project, assets: project.assets.filter((asset) => referencedAssetIds.has(asset.id)) };

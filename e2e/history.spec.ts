@@ -16,7 +16,7 @@ test.beforeEach(async () => {
     args: ['.'],
     env: {
       ...process.env, NODE_ENV: 'production', MARKD_USER_DATA_DIR: directory,
-      MARKD_E2E_HEADLESS: process.env.CI && process.platform === 'win32' ? '0' : '1'
+      MARKD_E2E_HEADLESS: process.env['CI'] && process.platform === 'win32' ? '0' : '1'
     }
   });
   await app.evaluate(({ dialog }) => {

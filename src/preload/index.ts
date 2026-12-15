@@ -22,6 +22,7 @@ ipcRenderer.on(IPC_CHANNEL.OPEN_PROJECT_FROM_OS, (_event, payload: unknown) => {
 });
 
 const desktop: DesktopApi = {
+  warehouse: command => ipcRenderer.invoke(IPC_CHANNEL.WAREHOUSE, command),
   onShowUpdates: handler => {
     const listener = (): void => handler();
     ipcRenderer.on(IPC_CHANNEL.UPDATE_SHOW, listener);

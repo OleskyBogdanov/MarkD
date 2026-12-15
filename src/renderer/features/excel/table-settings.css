@@ -1,0 +1,35 @@
+.table-settings {
+  width: min(660px, calc(100vw - 32px));
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  color: var(--ink);
+  background: var(--paper);
+  box-shadow: var(--shadow);
+}
+.table-settings::backdrop { background: var(--backdrop); }
+.table-settings form { display: flex; flex-direction: column; max-height: calc(100dvh - 60px); }
+.table-settings header, .table-settings footer {
+  display: flex; align-items: center; gap: 10px; padding: 14px 22px;
+}
+.table-settings header { border-bottom: 1px solid var(--line); justify-content: space-between; }
+.table-settings h2 { font-size: 19px; margin: 0; }
+.table-settings footer { border-top: 1px solid var(--line); justify-content: flex-end; }
+.table-settings .apply-settings { color: white; background: var(--accent); }
+.table-settings .apply-settings:hover:enabled { background: var(--accent-dark); }
+.table-settings-body { overflow: auto; padding: 20px 22px 24px; }
+.table-settings-body p { font-size: 14px; line-height: 1.5; margin: 0 0 18px; color: var(--muted); }
+.table-settings-body p[role="alert"] { color: var(--danger); margin: 14px 0 0; }
+.table-settings :is(input, select) {
+  min-height: 38px; padding: 6px 10px; color: var(--ink); background: var(--paper);
+  border: 1px solid var(--line-strong); border-radius: var(--control-radius); font-weight: 450;
+}
+.table-settings .excel-column-mapping { padding-top: 18px; border-top: 1px solid var(--line); }
+.table-settings-trigger { min-height: 36px; }
+
+.excel-column-mapping { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 16px; }
+.excel-column-setting { min-width: 0; display: grid; align-content: start; gap: 12px; }
+.excel-column-setting input { width: 100%; min-width: 0; }
+@media (max-width: 600px) {
+  .excel-column-mapping { grid-template-columns: minmax(0, 1fr); }
+}

@@ -90,7 +90,7 @@ export const TableElementRenderer = ({
 
   const chrome = showPrimaryChrome ? (
     <>
-    <div className="table-chrome-actions" aria-label="Добавление строк и колонок">
+    <div className="table-chrome-actions" role="group" aria-label="Добавление строк и колонок">
       <button type="button" aria-label="Добавить строку таблицы" title="Добавить строку" onClick={onAddRow}><Rows3 /><Plus /></button>
       <button type="button" aria-label="Добавить колонку таблицы" title="Добавить колонку" onClick={onAddColumn}><Columns3 /><Plus /></button>
     </div>
@@ -159,7 +159,7 @@ export const TableElementRenderer = ({
     <ElementFrame className="table-element" mode={mode} rect={rect} scale={scale} selected={selected} testId="table-element" zIndex={element.zIndex}
       moveLabel="Переместить таблицу" resizeLabel="Изменить размер таблицы" moveTestId="table-drag-handle"
       resizable={showPrimaryChrome} chrome={chrome} hasOverflow={hasOverflow} onSelect={onSelect} onMoveStart={onMoveStart} onResizeStart={onResizeStart}>
-      {mode === 'edit' ? <div className="table-selection-gutters" aria-label="Выделение строк и столбцов">
+      {mode === 'edit' ? <div className="table-selection-gutters" role="group" aria-label="Выделение строк и столбцов">
         {element.columns.map((columnId, index) => selectionButton('columns', { rowId: element.rows[0].id, columnId }, `Выбрать столбец ${index + 1}`, {
           top: '-10px',
           left: `${columnWidths.slice(0, index).reduce((sum, width) => sum + width, 0) / totalColumnWidth * 100}%`,

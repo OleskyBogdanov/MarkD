@@ -3,8 +3,8 @@ import type { KpTableElement } from '@/renderer/domain/model';
 import {
   excelTableStructureIssue,
   type ExcelFillRow
-} from '@/renderer/features/excel/excelTableFill';
-import { getExcelRowCells, type TableColumnMapping } from '@/renderer/features/excel/excelColumnMapping';
+} from '@/renderer/domain/excel/excelTableFill';
+import { getExcelRowCells, type TableColumnMapping } from '@/renderer/domain/excel/excelColumnMapping';
 
 export type ExcelTableInsertion = {
   sessionId: number;
@@ -32,7 +32,8 @@ export const appendExcelTableRows = (
   }
   const widths = table.rows[0].cells.map((cell) => cell.widthMm);
   const cells = getExcelRowCells(table, mapping, rows);
-  const additions = cells.map((values) => ({
+  const additions = cells.map((values, rowIndex) => ({
+    ...(rows[rowIndex].specification && { specification: rows[rowIndex].specification }),
     id: `row_${nanoid(12)}`,
     cells: values.map((text, index) => ({
       id: `cell_${nanoid(12)}`,

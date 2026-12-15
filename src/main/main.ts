@@ -52,6 +52,7 @@ function getMime(ext?: string): string {
   switch (ext) {
     case 'html':
       return 'text/html; charset=utf-8';
+    case 'mjs':
     case 'js':
       return 'text/javascript';
     case 'css':

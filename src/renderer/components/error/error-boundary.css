@@ -1,0 +1,15 @@
+.fatal-error-screen {
+  min-height: 100dvh;
+  display: grid;
+  place-content: center;
+  gap: 14px;
+  padding: 40px;
+  color: var(--ink);
+  background: var(--shell);
+  text-align: center;
+}
+
+.fatal-error-screen span { color: var(--danger); font-size: 11px; font-weight: 800; letter-spacing: 0.16em; }
+.fatal-error-screen h1,
+.fatal-error-screen p { margin: 0; }
+.fatal-error-screen button { justify-self: center; padding: 10px 16px; }

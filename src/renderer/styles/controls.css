@@ -14,7 +14,7 @@
   border: 1px solid transparent;
   border-radius: var(--control-radius);
   padding: 7px 10px;
-  color: #383a34;
+  color: var(--ink);
   background: transparent;
   font-size: 12px;
   font-weight: 650;
@@ -30,18 +30,15 @@
 .inspector-actions button:hover:not(:disabled),
 .segmented-control button:hover:not(:disabled),
 .option-list-heading button:hover:not(:disabled),
-.option-row button:hover:not(:disabled) { background: rgba(35, 36, 31, 0.065); }
+.option-row button:hover:not(:disabled) { background: rgba(var(--ink-rgb), 0.065); }
 
 .button:active:not(:disabled),
 .toolbar-wrap button:active:not(:disabled),
 .preview-header button:active:not(:disabled) { transform: translateY(1px) scale(0.985); }
 
 button:disabled { cursor: not-allowed; opacity: 0.4; }
-.button-default { background: #ebe9e2; }
-.button-outline { border-color: var(--line); background: rgba(255, 255, 255, 0.68); box-shadow: 0 1px 2px rgba(49, 51, 43, 0.06); }
+.button-default { background: var(--line); }
+.button-outline { border-color: var(--line); background: rgba(255, 255, 255, 0.68); box-shadow: 0 1px 2px rgba(var(--ink-rgb), 0.06); }
 .button-ghost { background: transparent; }
 .icon-button { width: var(--control-height); padding: 0; }
-.danger-icon:hover:not(:disabled) { color: var(--danger); background: rgba(154, 63, 54, 0.08) !important; }
-.export-button { border-color: var(--accent-dark) !important; color: #f7fbf8 !important; background: var(--accent) !important; box-shadow: 0 7px 18px rgba(30, 91, 73, 0.18); }
-.export-button:hover:not(:disabled) { background: var(--accent-dark) !important; }
-.preview-button.active { color: #f7fbf8 !important; background: var(--accent) !important; }
+.danger-icon:hover:not(:disabled) { color: var(--danger); background: rgba(var(--danger-rgb), 0.08) !important; }

@@ -1,3 +1,4 @@
+import { TableSettings } from '@/renderer/features/excel/TableSettings';
 import type { KpProject } from '@/renderer/domain/model';
 import { ColorControl } from '@/renderer/components/ui/ColorControl';
 import { useEditorStore } from '@/renderer/store/useEditorStore';
@@ -22,6 +23,7 @@ export const DocumentInspector = ({ project }: DocumentInspectorProps) => {
           }
         }}
       />
+      <TableSettings label="Заполнение таблицы КП" />
     </section>
   );
 };

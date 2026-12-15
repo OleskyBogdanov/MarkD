@@ -1,16 +1,19 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { serializeProject, type RenderMode } from '@/renderer/domain/model';
 import { flushPendingEdits } from '@/renderer/domain/pendingEdits';
 import { useEditorStore } from './store/useEditorStore';
-import { insertImageWithAsset } from './store/historyTransaction';
+import { insertImportedImage } from './store/historyTransaction';
 import { EditorWorkspace } from './features/editor/EditorWorkspace';
 import { useDocumentSession } from './features/editor/useDocumentSession';
-import { UpdatesPanel } from './components/UpdatesPanel';
-import { StartScreen } from './components/StartScreen';
+import { UpdatesPanel } from './features/updates/UpdatesPanel';
+import { StartScreen } from './features/start/StartScreen';
 import { useExcelCatalog } from './features/excel/useExcelCatalog';
 import { ExcelTableFillDialog } from './features/excel/ExcelTableFillDialog';
 import type { MenuCommandPayload, OpenProjectResult, RecentProjectSummary } from '@/shared/ipc-channels';
+
+const WarehouseDialog = lazy(() => import('./features/warehouse/WarehouseDialog')
+  .then(module => ({ default: module.WarehouseDialog })));
 
 const waitForDocumentPaint = async (): Promise<void> => new Promise(resolve => {
   window.requestAnimationFrame(() => window.requestAnimationFrame(() => resolve()));
@@ -26,9 +29,9 @@ const isTextEditing = (): boolean => {
 };
 
 export const App = () => {
-  const { project, isDirty, undoStack, redoStack, zoom } = useEditorStore(useShallow(state => ({
-    project: state.project, isDirty: state.isDirty,
-    undoStack: state.undoStack, redoStack: state.redoStack, zoom: state.zoom
+  const { project, sessionId, isDirty, canUndo, canRedo, zoom } = useEditorStore(useShallow(state => ({
+    project: state.project, sessionId: state.sessionId, isDirty: state.isDirty,
+    canUndo: state.undoStack.length > 0, canRedo: state.redoStack.length > 0, zoom: state.zoom
   })));
   const { ready, locked, path, operation, setOperation, recovery, restore, discardRecovery, start, leave, transition, save, reportError } = useDocumentSession();
   const [workspace, setWorkspace] = useState<'home' | 'editor'>('home');
@@ -37,6 +40,7 @@ export const App = () => {
   const [openingProjectId, setOpeningProjectId] = useState<string | null>(null);
   const [renderMode, setRenderMode] = useState<RenderMode>('edit');
   const [inspectorWidth, setInspectorWidth] = useState(340);
+  const [warehouseSession, setWarehouseSession] = useState<number | null>(null);
   const exporting = useRef(false);
   const renderModeBeforePrint = useRef<Exclude<RenderMode, 'print'>>('edit');
   const isBusy = operation.kind === 'saving' || operation.kind === 'exporting';
@@ -99,7 +103,7 @@ export const App = () => {
 
   const executeCommand = useCallback((command: MenuCommandPayload['command'], target: 'focus' | 'document' = 'focus'): void => {
     if (excel.importing) return;
-    const modal = document.querySelector('dialog[open]');
+    const modal = document.activeElement?.closest('dialog[open]') ?? document.querySelector('dialog[open]');
     if (modal) {
       if (modal.contains(document.activeElement) && isTextEditing()
         && (command === 'undo' || command === 'redo' || command === 'delete')) {
@@ -189,7 +193,7 @@ export const App = () => {
       const image = await window.desktop.importImage();
       const current = useEditorStore.getState();
       if (!image || !pageId || current.sessionId !== state.sessionId || !current.project.pages.some(page => page.id === pageId)) return;
-      insertImageWithAsset({ pageId, asset: image });
+      await insertImportedImage({ pageId, asset: image }, state.sessionId);
     } catch (error) { reportError(error); }
   };
 
@@ -225,11 +229,20 @@ export const App = () => {
       onOpen: () => handleOpen(),
       onImportExcel: () => { setOperation({ kind: 'idle', message: '' }); void excel.importExcel(); },
       onFillFromExcel: excel.openFill,
+      onWarehouse: () => {
+        try {
+          flushPendingEdits();
+          setWarehouseSession(useEditorStore.getState().sessionId);
+        } catch (error) { reportError(error); }
+      },
       excelFileName: excel.catalog?.fileName, importingExcel: excel.importing,
       onUndo: () => executeCommand('undo', 'document'), onRedo: () => executeCommand('redo', 'document'),
-      isDirty, isBusy: isBusy || excel.importing, onExport: () => { void handleExport(); }, onTogglePreview: togglePreview,
-      canUndo: undoStack.length > 0, canRedo: redoStack.length > 0
+      isDirty, isBusy: isBusy || excel.importing, onExport: () => { void handleExport(); },
+      canUndo, canRedo
     }} />
+    {warehouseSession === sessionId ? <Suspense fallback={<span role="status">Загрузка склада…</span>}>
+      <WarehouseDialog sessionId={warehouseSession} onClose={() => setWarehouseSession(null)} />
+    </Suspense> : null}
     {excel.catalog && excel.dialogOpen ? <ExcelTableFillDialog key={excel.sessionId}
       catalog={excel.catalog} sessionId={excel.sessionId} onClose={excel.closeFill} /> : null}
   </div>;

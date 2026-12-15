@@ -103,7 +103,7 @@ test('measurement follows wrapping, font metrics, labels and visible placeholder
 test('measurement detects clipped selected text and centered shape text', async () => {
   const select = page.getByTestId('select-field-element').getByRole('combobox');
   expect((await select.evaluate(measureTextContent)).clipped).toBe(false);
-  await select.evaluate(node => { node.selectedOptions[0].textContent = 'A very long selected option '.repeat(10); });
+  await select.evaluate((node: HTMLSelectElement) => { node.selectedOptions[0].textContent = 'A very long selected option '.repeat(10); });
   expect((await select.evaluate(measureTextContent)).clipped).toBe(true);
   const shape = page.getByTestId('shape-element').locator('.shape-text-presentation');
   expect((await shape.evaluate(measureTextContent)).clipped).toBe(false);

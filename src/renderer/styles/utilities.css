@@ -1,9 +1,5 @@
-.status-toast { position: fixed; left: 22px; bottom: 20px; z-index: 90; max-width: min(460px, calc(100vw - var(--inspector-width) - 44px)); display: flex; align-items: center; gap: 10px; border: 1px solid rgba(35, 36, 31, 0.12); border-radius: 10px; padding: 11px 14px; color: #f8faf7; background: rgba(35, 36, 31, 0.94); box-shadow: 0 16px 40px rgba(35, 36, 31, 0.22); font-size: 12px; font-weight: 650; backdrop-filter: blur(14px); animation: toast-in 220ms ease-out both; }
-.status-success { background: rgba(24, 78, 61, 0.96); }
-.status-error { background: rgba(126, 49, 43, 0.96); }
 .spin { animation: spin 850ms linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
-@keyframes toast-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
 
 @media (prefers-reduced-motion: reduce) {
   *,
