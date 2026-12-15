@@ -52,7 +52,7 @@ export function SpecificationUploadDialog({ item, save, onClose }: Props) {
     if (!file || saving || reading) return;
     setSaving(true);
     setError('');
-    const result = await save({ action: 'uploadSpecification', product: item.id, bytes: file.bytes });
+    const result = await save({ action: 'uploadSpecification', product: item.id, version: item.version, bytes: file.bytes });
     if (result.saved || result.signedOut) onClose();
     else {
       setError(result.error || 'Не удалось загрузить ТТХ. Попробуйте ещё раз.');

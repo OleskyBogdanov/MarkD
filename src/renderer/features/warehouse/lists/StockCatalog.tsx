@@ -4,7 +4,7 @@ import { SpecificationUploadDialog } from '../../specifications/SpecificationUpl
 import type { Save } from '../forms/fields';
 import { Check, FileText, Search } from 'lucide-react';
 import type { Item, Stock } from '@/shared/warehouse';
-import { formatExcelMoney, type ExcelProductChoice } from '@/renderer/domain/excel/excelTableFill';
+import { calculateLinePrice, formatExcelMoney, type ExcelProductChoice } from '@/renderer/domain/excel/excelTableFill';
 import type { Panel } from '../forms/WarehousePanel';
 import { countsFor, indexBookings, type WarehouseChoice } from '../catalog';
 import { createStockMatcher } from '../search';
@@ -17,6 +17,7 @@ type Props = {
   search: string;
   onSearch: (value: string) => void;
   selected: WarehouseChoice[];
+  discountBps: number;
   onSelect: (choices: WarehouseChoice[]) => void;
   reservationIds: ReadonlySet<string>;
   onReserve: (item: Item, preferOpen: boolean) => void;
@@ -32,7 +33,7 @@ type ChoiceProps = {
 
 function ProposalChoice({ item, choice, change, defaultVariant }: ChoiceProps) {
   const { model, avrPriceKopecks } = item.details;
-  const invalid = !!choice && (!Number.isSafeInteger(choice.quantity) || choice.quantity < 1);
+  const invalid = !!choice && (!Number.isSafeInteger(choice.quantity) || choice.quantity < 1 || choice.quantity > 1_000_000);
   return <div className="wh-choice">
     <input type="checkbox" checked={!!choice} aria-label={'Выбрать ' + model}
       onChange={event => change(event.currentTarget.checked ? {
@@ -40,7 +41,7 @@ function ProposalChoice({ item, choice, change, defaultVariant }: ChoiceProps) {
         quantity: 1, withAvr: false
       } : undefined)} />
     {choice && <>
-      <input type="number" min={1} step={1} value={Number.isFinite(choice.quantity) ? choice.quantity : ''}
+      <input type="number" min={1} max={1_000_000} step={1} value={Number.isFinite(choice.quantity) ? choice.quantity : ''}
         aria-invalid={invalid} aria-label={'Количество ' + model}
         onChange={event => change({ ...choice, quantity: event.currentTarget.valueAsNumber })} />
       {avrPriceKopecks !== null && <label title={'АВР + ' + formatExcelMoney(avrPriceKopecks) + ' ₽'}>
@@ -51,7 +52,22 @@ function ProposalChoice({ item, choice, change, defaultVariant }: ChoiceProps) {
   </div>;
 }
 
-export function StockCatalog({ stock, save, admin, search, onSearch, selected, onSelect, reservationIds, onReserve, open }: Props) {
+function CatalogPrice({ base, choice, avr, discountBps }: {
+  base: number; choice?: WarehouseChoice; avr: number | null; discountBps: number;
+}) {
+  const extra = choice?.withAvr ? avr : 0;
+  const perUnit = choice && choice.quantity > 1 ? '/шт.' : '';
+  const line = choice && extra !== null && calculateLinePrice(base, extra, choice.quantity, discountBps);
+  return <div className="wh-variant wh-line-price">
+    <span>{formatExcelMoney(base)} ₽</span>
+    {choice?.withAvr && avr !== null && <small>АВР +{formatExcelMoney(avr)} ₽{perUnit}</small>}
+    {line && discountBps > 0 && <small>Скидка −{formatExcelMoney(line.discount)} ₽{perUnit}</small>}
+    {line && choice && (choice.withAvr || discountBps > 0 || choice.quantity > 1) &&
+      <strong>Итого{choice.quantity > 1 ? ' × ' + choice.quantity : ''} · {formatExcelMoney(line.total)} ₽</strong>}
+  </div>;
+}
+
+export function StockCatalog({ stock, save, admin, search, onSearch, selected, discountBps, onSelect, reservationIds, onReserve, open }: Props) {
   const [dialog, setDialog] = useState<{ item: Item; mode: 'view' | 'upload' }>();
   const closeDialog = () => setDialog(undefined);
   const products = stock.items.filter(item => !item.archived || admin);
@@ -126,9 +142,8 @@ export function StockCatalog({ stock, save, admin, search, onSearch, selected, o
             </select> : displayed.length ? displayed.map(v =>
               <div className="wh-variant" key={v.id}>{v.name}</div>) : 'Недоступно'}
           </td>
-          <td className="wh-price">{displayed.map(v => <div className="wh-variant" key={v.id}>
-            {formatExcelMoney(v.price + (choice?.withAvr ? p.avrPriceKopecks ?? 0 : 0))} ₽
-          </div>)}</td>
+          <td className="wh-price">{displayed.map(v => <CatalogPrice key={v.id} base={v.price}
+            choice={choice} avr={p.avrPriceKopecks} discountBps={discountBps} />)}</td>
           {(['total', 'reserved', 'free'] as const).map(field => <td key={field}>
             {displayed.map(v => <div key={v.id} className="wh-variant">
               {displayed.length > 1 && <span className="sr-only">{v.name} </span>}

@@ -1,9 +1,14 @@
 import { parentPort, workerData } from 'node:worker_threads';
-import { PDFDocument, PDFName } from 'pdf-lib';
+import { PDFDict, PDFDocument, PDFName, PDFString } from 'pdf-lib';
 import type { Insert } from '../../shared/specifications.js';
 
-const { pdf, count, inserts }: { pdf: Uint8Array; count: number; inserts: Insert[] } = workerData;
+const { pdf, count, inserts, code }: { pdf: Uint8Array; count: number; inserts: Insert[]; code?: string } = workerData;
 const output = await PDFDocument.load(pdf);
+if (code) {
+  output.setSubject(code);
+  const info = output.context.lookup(output.context.trailerInfo.Info, PDFDict);
+  info.set(PDFName.of('MarkDOfferID'), PDFString.of(code));
+}
 if (output.getPageCount() !== count) throw new Error('Число страниц КП изменилось при печати.');
 let offset = 0;
 for (const { after, specification } of inserts) {

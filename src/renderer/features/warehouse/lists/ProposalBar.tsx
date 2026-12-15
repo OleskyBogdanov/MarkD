@@ -8,11 +8,13 @@ import { fetchSpecification } from '../../specifications/pdf';
 import { TableSettings } from '../../excel/TableSettings';
 import { insertCatalogRows } from '../../excel/insertCatalogRows';
 import { changedChoices, shortageWarnings, toCatalog, type WarehouseChoice } from '../catalog';
+import type { useDiscount } from '../useDiscount';
 import './proposal-bar.css';
 
 type Props = {
   stock: Stock;
   choices: WarehouseChoice[];
+  discount: ReturnType<typeof useDiscount>;
   sessionId: number;
   busy: boolean;
   onBusy: (busy: boolean) => void;
@@ -24,7 +26,7 @@ type Props = {
 };
 
 export function ProposalBar({
-  stock, choices, sessionId, busy, onBusy, onClose, onSelect, reservationModels, onClearReservation, onReserve
+  stock, choices, discount, sessionId, busy, onBusy, onClose, onSelect, reservationModels, onClearReservation, onReserve
 }: Props) {
   const project = useEditorStore(state => state.project);
   const { target, error } = tableDestination(project);
@@ -35,9 +37,9 @@ export function ProposalBar({
   const missing = sheet.products.filter(product => !items.get(product.id)?.specification);
   const changed = changedChoices(sheet, choices);
   const warnings = changed.length ? [] : shortageWarnings(sheet, choices);
-  const invalid = choices.some(c => !Number.isSafeInteger(c.quantity) || c.quantity < 1);
+  const invalid = choices.some(c => !Number.isSafeInteger(c.quantity) || c.quantity < 1 || c.quantity > 1_000_000);
   const quantity = choices.reduce((sum, c) => sum + c.quantity, 0);
-  const disabled = busy || !choices.length || changed.length > 0 || invalid || !!error;
+  const disabled = busy || !choices.length || changed.length > 0 || invalid || discount.invalid || !!error;
   const add = async (dialog: HTMLDialogElement | null) => {
     if (!dialog || disabled || inserting.current) return;
     inserting.current = true;
@@ -45,7 +47,7 @@ export function ProposalBar({
     onBusy(true);
     try {
       // The sheet is filtered to the selection in catalog order, independently of click order.
-      const rows = prepareExcelRows(sheet, choices);
+      const rows = prepareExcelRows(sheet, choices, discount.basisPoints, 'warehouse');
       let bytes = 0;
       for (const [index, product] of sheet.products.entries()) {
         const item = items.get(product.id);
@@ -81,9 +83,16 @@ export function ProposalBar({
     <div className="proposal-line">
       <TableSettings />
       {target && <span className="proposal-destination" title={target.label}>{target.label}</span>}
+      <label className="proposal-discount">Скидка
+        <span><input type="text" inputMode="decimal" aria-label="Скидка в КП, %" value={discount.text}
+          aria-invalid={discount.invalid} aria-describedby={discount.invalid ? 'discount-error' : undefined}
+          onFocus={event => event.currentTarget.select()}
+          onChange={event => discount.change(event.target.value)} onBlur={discount.finish} />
+          <span aria-hidden="true">%</span></span>
+      </label>
       <div className="proposal-count" aria-live="polite">
         {choices.length > 0 && <>
-          <button onClick={() => onSelect([])}>Сбросить</button>
+          <button onClick={() => { onSelect([]); discount.change('0'); }}>Сбросить</button>
           <span>Выбрано моделей <b>{choices.length}</b>{!invalid && ' · ' + quantity + ' шт.'}</span>
         </>}
       </div>
@@ -92,6 +101,9 @@ export function ProposalBar({
         Добавить в КП <ArrowRight size={16} aria-hidden="true" />
       </button>
     </div>
+    {discount.error && <div role="alert" id="discount-error">{discount.error}</div>}
+    {discount.retry && <div role="alert">Уведомление о превышении скидки не доставлено.{' '}
+      <button onClick={discount.retry}>Отправить повторно</button></div>}
     {changed.length > 0 && <div role="alert">
       Изменились данные или цена, либо модель недоступна — {changed.map(c => c.details.model).join(', ')}.
       {' '}Проверьте выбор перед добавлением в КП.{' '}
@@ -104,7 +116,7 @@ export function ProposalBar({
       {warnings.join(' ')} Можно добавить всё количество.
     </div>}
     {(error || invalid || failure) && <div role="alert">
-      {error || (invalid ? 'Укажите целое количество больше нуля.' : failure)}
+      {error || (invalid ? 'Укажите целое количество от 1 до 1 000 000.' : failure)}
     </div>}
   </div>;
 }

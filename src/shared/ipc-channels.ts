@@ -70,7 +70,7 @@ export interface DesktopApi {
   importImage: () => Promise<ImportImageResult | null>;
   importExcel: () => Promise<ExcelCatalog | null>;
   warehouse: (command: WarehouseCommand) => Promise<WarehouseResult>;
-  exportPdf: (snapshot: string) => Promise<string | null>;
+  exportPdf: (snapshot: string) => Promise<{ path: string; code?: string } | null>;
   getRecentProjects: () => Promise<RecentProjectSummary[]>;
   setDirtyState: (dirty: boolean) => void;
   reportRendererError: (payload: RendererErrorPayload) => void;

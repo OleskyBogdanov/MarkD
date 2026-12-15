@@ -10,7 +10,7 @@ record Product(UUID id, @NotBlank @Size(max=120) String model,
                String enclosedWeightKg, String avrRating,
                @PositiveOrZero @Max(9007199254740991L) Long openPriceKopecks,
                @PositiveOrZero @Max(9007199254740991L) Long enclosedPriceKopecks,
-               @PositiveOrZero @Max(9007199254740991L) Long avrPriceKopecks, boolean archived) {
+               @PositiveOrZero @Max(9007199254740991L) Long avrPriceKopecks, boolean archived, Long version) {
   void validate() {
     if (openPriceKopecks == null && enclosedPriceKopecks == null)
       throw new Problem(400, "Укажите хотя бы одну цену");

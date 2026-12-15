@@ -1,0 +1,23 @@
+services:
+  http:
+    image: nginx:1.30.9-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
+    entrypoint: ["nginx", "-g", "daemon off;"]
+    user: nginx
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    tmpfs:
+      - /tmp:size=16m,mode=1777,noexec,nosuid,nodev
+    volumes:
+      - ./warehouse-http.conf:/etc/nginx/nginx.conf:ro
+      - ./warehouse-allow.conf:/etc/nginx/warehouse-allow.conf:ro
+    ports:
+      - "${WAREHOUSE_BIND:?Set warehouse IP}:80:8080"
+    depends_on:
+      - api
+    restart: unless-stopped
+    logging:
+      driver: local
+      options:
+        max-size: "5m"
+        max-file: "3"

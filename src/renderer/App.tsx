@@ -96,7 +96,7 @@ export const App = () => {
       setRenderMode('print');
       await waitForDocumentPaint();
       const result = await window.desktop.exportPdf(snapshot);
-      setOperation(result ? { kind: 'success', message: `PDF готов: ${result}` } : { kind: 'idle', message: '' });
+      setOperation(result ? { kind: 'success', message: 'PDF готов: ' + (result.code ? result.code + ' · ' : '') + result.path } : { kind: 'idle', message: '' });
     } catch (error) { reportError(error); }
     finally { setRenderMode(previousMode); exporting.current = false; }
   }, [excel.importing, operation.kind, renderMode, reportError, setOperation, workspace]);

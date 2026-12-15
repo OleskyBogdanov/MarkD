@@ -2,7 +2,6 @@ package ru.markd.warehouse;
 
 import java.io.IOException;
 import java.net.URI;
-import java.security.*;
 import java.time.Duration;
 import java.util.*;
 import org.springframework.beans.factory.annotation.Value;
@@ -21,14 +20,16 @@ import software.amazon.awssdk.services.s3.model.*;
 @RequestMapping("/api/specifications")
 public class Specifications implements AutoCloseable {
   private final Accounts accounts;
+  private final SpecificationLinks links;
   private final JdbcTemplate db;
   private final S3Client s3;
   private final String bucket;
 
-  Specifications(Accounts accounts, JdbcTemplate db, @Value("${S3_ENDPOINT:}") String endpoint,
+  Specifications(Accounts accounts, SpecificationLinks links, JdbcTemplate db, @Value("${S3_ENDPOINT:}") String endpoint,
       @Value("${S3_ACCESS_KEY:}") String access, @Value("${S3_SECRET_KEY:}") String secret,
       @Value("${S3_BUCKET:markd-specifications}") String bucket) {
     this.accounts = accounts;
+    this.links = links;
     this.db = db;
     this.bucket = bucket;
     s3 = endpoint.isBlank() ? null : S3Client.builder()
@@ -40,12 +41,6 @@ public class Specifications implements AutoCloseable {
 
   @Override public void close() {
     if (s3 != null) s3.close();
-  }
-
-  private static String digest(byte[] bytes) {
-    try {
-      return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
-    } catch (NoSuchAlgorithmException e) { throw new IllegalStateException(e); }
   }
 
   private static Problem unavailable() {
@@ -64,8 +59,10 @@ public class Specifications implements AutoCloseable {
 
   @PostMapping
   public Map<String,String> upload(@RequestHeader("Authorization") String auth,
-      @RequestParam(required=false) UUID product, @RequestParam MultipartFile file) throws IOException {
+      @RequestParam(required=false) UUID product, @RequestParam(required=false) Long version,
+      @RequestParam MultipartFile file) throws IOException {
     accounts.require(auth, true);
+    if (product != null) links.check(product, version);
     String filename = file.getOriginalFilename();
     if (filename == null || !filename.matches("(?i)[^/\\\\:\\p{Cntrl}]{1,180}\\.pdf") ||
         file.getSize() > 12 * 1024 * 1024)
@@ -73,15 +70,13 @@ public class Specifications implements AutoCloseable {
     byte[] bytes = file.getBytes();
     if (bytes.length < 8 || !new String(bytes, 0, 5, java.nio.charset.StandardCharsets.US_ASCII).equals("%PDF-"))
       throw new Problem(400, "Файл не является PDF");
-    String hash = digest(bytes);
+    String hash = Digests.sha256(bytes);
     if (s3 == null) throw unavailable();
     try {
       ensureBucket();
       s3.putObject(b -> b.bucket(bucket).key(hash + ".pdf").contentType("application/pdf"), RequestBody.fromBytes(bytes));
     } catch (SdkException e) { throw unavailable(); }
-    db.update("insert into specifications(digest,filename) values (?,?) on conflict do nothing", hash, filename);
-    if (product != null && db.update("update products set specification=? where id=?", hash, product) == 0)
-      throw new Problem(404, "Модель не найдена");
+    links.save(auth, product, version, hash, filename);
     return Map.of("digest", hash);
   }
 
@@ -96,7 +91,7 @@ public class Specifications implements AutoCloseable {
     if (s3 == null) throw unavailable();
     try (var stream = s3.getObject(b -> b.bucket(bucket).key(hash + ".pdf"))) {
       byte[] bytes = stream.readNBytes(12 * 1024 * 1024 + 1);
-      if (bytes.length > 12 * 1024 * 1024 || !digest(bytes).equals(hash)) throw unavailable();
+      if (bytes.length > 12 * 1024 * 1024 || !Digests.sha256(bytes).equals(hash)) throw unavailable();
       return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(MediaType.APPLICATION_PDF)
           .header("X-Content-Type-Options", "nosniff").body(bytes);
     } catch (SdkException | IOException e) { throw unavailable(); }

@@ -1,5 +1,6 @@
 import { buildPaginatedPages } from '@/renderer/features/editor/canvas/pagination';
 import { planInserts } from '@/shared/specifications';
+import { collectOfferLines } from '@/shared/offers';
 import { beforeEach, expect, test } from 'vitest';
 import { projectSchema, type KpTableElement } from '@/renderer/domain/model';
 import { useEditorStore } from '../useEditorStore';
@@ -44,6 +45,23 @@ beforeEach(() => {
     },
     rows
   };
+});
+
+test('only visible warehouse rows survive as offer lines, including a save and reload', () => {
+  const line = { product: '070da870-8a66-4db4-bfcb-686a24c1cf17', model: 'AD-20-R', enclosed: true,
+    quantity: 2, base: 51589900, avr: 4500000, price: 56089900, discountBps: 0 };
+  useEditorStore.getState().insertExcelRows({ ...insertion, rows: [rows[1], { ...rows[0], offerLine: line }] });
+  const project = projectSchema.parse(JSON.parse(JSON.stringify(useEditorStore.getState().project)));
+  expect(collectOfferLines(project)).toEqual([line]);
+  const table = project.pages[0].elements.find(e => e.type === 'table')!;
+  const layer = project.layers.find(l => l.id === table.layerId)!;
+  layer.visible = false;
+  expect(collectOfferLines(project)).toEqual([]);
+  layer.visible = true;
+  table.rows.at(-1)!.cells[6].text = '1 р.';
+  expect(() => collectOfferLines(project)).toThrow('AD-20-R');
+  table.rows.pop();
+  expect(collectOfferLines(project)).toEqual([]);
 });
 
 test('appends by column ID, preserves old rows and widths, and changes history exactly once', () => {

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { stockSchema, warehouseCommand } from '@/shared/warehouse';
 import { createStockMatcher } from '../search';
-import { availability, shortageWarnings, toCatalog, toggleReservation } from '../catalog';
-import { prepareExcelRows } from '@/renderer/domain/excel/excelTableFill';
+import { availability, parseDiscount, shortageWarnings, toCatalog, toggleReservation } from '../catalog';
+import { calculateLinePrice, prepareExcelRows } from '@/renderer/domain/excel/excelTableFill';
 
 const createStockFilter = (search: string) => {
   const match = createStockMatcher(search);
@@ -11,10 +11,10 @@ const createStockFilter = (search: string) => {
 
 const id = '070da870-8a66-4db4-bfcb-686a24c1cf17';
 const stock = stockSchema.parse({
-  user: { id, login: 'user', name: 'Иван', admin: false, enabled: true },
+  user: { id, version: 0, login: 'user', name: 'Иван', admin: false, enabled: true },
   staff: [],
   items: [{
-    id, archived: false, openStock: 5, enclosedStock: 3,
+    id, version: 0, archived: false, openStock: 5, enclosedStock: 3,
     details: { model: 'AD-20-R', engineBrand: 'Ricardo', engineModel: 'ZH4100D',
       openPriceKopecks: null, enclosedPriceKopecks: 51589900, avrPriceKopecks: 4500000, avrRating: '100А',
       nominalPowerKw: '20', enclosedWeightKg: '800', enclosedDimensionsMm: '2200 × 950 × 1350' }
@@ -24,6 +24,28 @@ const stock = stockSchema.parse({
 });
 
 describe('Склад', () => {
+  it('применяет скидку к комплекту с АВР и округляет один раз за единицу', () => {
+    expect(parseDiscount('0')).toBe(0);
+    expect(parseDiscount('2,5')).toBe(250);
+    expect(parseDiscount('5.01')).toBe(501);
+    expect(parseDiscount('-3')).toBeNull();
+    expect(parseDiscount('5,001')).toBeNull();
+    expect(calculateLinePrice(100, 10, 2, 500)).toEqual({ price: 105, total: 210, discount: 5 });
+    expect(calculateLinePrice(Number.MAX_SAFE_INTEGER, 1, 1, 0)).toBeNull();
+    const sheet = toCatalog(stock, [id]).sheets[0];
+    const choices = [{ productId: id, quantity: 2, withAvr: true, variant: 'enclosed' as const }];
+    const row = prepareExcelRows(sheet, choices, 500)[0];
+    expect(row.offerLine).toBeUndefined();
+    expect(prepareExcelRows(sheet, choices, 500, 'warehouse')[0].offerLine).toEqual({
+      product: id, model: 'AD-20-R', enclosed: true, base: 51589900, avr: 4500000,
+      price: 53285405, quantity: 2, discountBps: 500
+    });
+    expect(row.price.replace(/\s/g, '')).toBe('532854,05р.');
+    expect(row.total.replace(/\s/g, '')).toBe('1065708,10р.');
+    for (const invalid of [-1, 501, 1.5, NaN]) {
+      expect(() => prepareExcelRows(sheet, choices, invalid)).toThrow('Скидка');
+    }
+  });
   it('учитывает остаток брони только для соответствующего исполнения', () => {
     expect(availability(stock, stock.items[0])).toEqual({ total: 8, reserved: 2, free: 6 });
     expect(availability(stock, stock.items[0], true).free).toBe(1);
@@ -71,7 +93,7 @@ describe('Склад', () => {
   });
   it('проверяет команды IPC и вложения', () => {
     const line = { product: id, enclosed: true, quantity: 1 };
-    const input = { action: 'reserve', lines: [line], client: 'Клиент' };
+    const input = { action: 'reserve', requestId: id, lines: [line], client: 'Клиент' };
     const other = { ...line, product: '411bf6fc-7696-40c3-85b5-9262255a9eca' };
     expect(warehouseCommand.safeParse({ ...input, lines: [line, other] }).success).toBe(true);
     for (const lines of [[], [line, line], [line, { ...other, quantity: 0 }], [{ ...line, quantity: 0.1 }]]) {

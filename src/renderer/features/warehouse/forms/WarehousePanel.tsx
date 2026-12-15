@@ -1,4 +1,6 @@
 import type { Booking, Employee, Item, Stock } from '@/shared/warehouse';
+import type { Offer } from '@/shared/offers';
+import { OfferBooking } from './OfferBooking';
 import type { Save } from './fields';
 import { OperationForm } from './OperationForm';
 import { StaffForm } from './StaffForm';
@@ -6,6 +8,7 @@ import { ProductForm } from './ProductForm';
 import './forms.css';
 
 export type Panel =
+  | { kind: 'offer'; offer?: Offer }
   | { kind: 'product'; item?: Item }
   | { kind: 'staff'; user?: Employee }
   | { kind: 'cancel'; booking: Booking }
@@ -15,6 +18,8 @@ type PanelProps = { panel: Panel; stock: Stock; save: Save };
 
 export function WarehousePanel({ panel, stock, save }: PanelProps) {
   switch (panel.kind) {
+    case 'offer':
+      return <OfferBooking initial={panel.offer} stock={stock} save={save} />;
     case 'product':
       return <ProductForm item={panel.item} save={save} />;
     case 'staff':

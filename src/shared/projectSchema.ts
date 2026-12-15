@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { offerLine } from './offers.js';
 import { DEFAULT_FONT_ID, FONT_IDS, ICON_NAMES } from './documentAssets.js';
 
 export { DEFAULT_FONT_ID, FONT_IDS, ICON_NAMES } from './documentAssets.js';
@@ -174,6 +175,10 @@ export const specificationSchema = z.object({
 });
 export type Specification = z.infer<typeof specificationSchema>;
 export const tableRowSchema = z.object({
+  warehouse: z.object({
+    line: offerLine,
+    fields: z.array(z.object({ index: z.int().nonnegative(), text: z.string() })).min(1)
+  }).optional(),
   id: z.string().min(1), cells: z.array(tableCellSchema).min(1), specification: specificationSchema.optional()
 });
 

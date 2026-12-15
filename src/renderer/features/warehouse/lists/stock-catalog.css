@@ -19,6 +19,9 @@
 .wh-catalog thead th, .wh-catalog small, .wh-catalog .wh-zero { color: var(--muted); }
 .wh-catalog td:nth-child(4), .wh-price { line-height: 1.6; }
 .wh-variant { display: flex; align-items: center; min-height: 28px; }
+.wh-line-price { flex-direction: column; align-items: flex-start; justify-content: center; line-height: 1.45; }
+.wh .wh-line-price small { margin: 0; font-size: 12px; }
+.wh-line-price strong { font-size: 13px; margin-top: 2px; }
 .wh-catalog tr > :is(:nth-child(6), :nth-child(7), :nth-child(8)) { text-align: center; }
 .wh-catalog td:nth-child(n+6) .wh-variant { justify-content: center; }
 .wh-catalog tbody tr:not([data-selected="true"]):hover { background: var(--shell); }

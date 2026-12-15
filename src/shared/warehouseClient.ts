@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { maxAttachment, stockSchema, warehouseCommand,
+import { offerCode, offerPage, offerSchema, type OfferLine } from './offers.js';
+import { historySchema, isDirectWarehouse, maxAttachment, stockSchema, warehouseCommand, warehouseOrigin,
   type WarehouseCommand, type WarehouseResult } from './warehouse.js';
 
 type Session = { server: string; token: string };
@@ -33,8 +34,9 @@ const read = async (response: Response, max = 16 * 1024 * 1024): Promise<Uint8Ar
   return result;
 };
 
-const request = async ({ server, token }: Session, path: string, data?: object): Promise<Response> => {
+const request = async ({ server, token }: Session, path: string, data?: object, requestId?: string): Promise<Response> => {
   const headers: Record<string, string> = server ? {} : { 'X-MarkD-Web': '1' };
+  if (requestId) headers['Idempotency-Key'] = requestId;
   if (token) headers['Authorization'] = 'Bearer ' + token;
   if (data && !(data instanceof FormData)) headers['Content-Type'] = 'application/json';
   const response = await fetch(server + '/api/' + path, {
@@ -77,11 +79,12 @@ export const createWarehouseClient = (saveAttachment: SaveAttachment, localPrevi
 
   async function execute(command: WarehouseCommand): Promise<WarehouseResult> {
     if (command.action === 'login') {
-      const url = new URL(command.server);
+      const direct = !localPreview && isDirectWarehouse(command.server);
+      const url = new URL(direct ? warehouseOrigin : command.server);
       const local = ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname);
-      if ((url.protocol !== 'https:' && !(local && url.protocol === 'http:')) ||
+      if ((!direct && url.protocol !== 'https:' && !(local && url.protocol === 'http:')) ||
           url.username || url.password || url.pathname !== '/' || url.search || url.hash) {
-        return { error: 'Укажите HTTPS-адрес сервера без пути. HTTP разрешён только локально.' };
+        return { error: 'Укажите HTTPS-адрес без пути. HTTP разрешён только локально и для ' + warehouseOrigin + '.' };
       }
       const session = { server: localPreview ? '' : url.origin, token: '' };
       const response = await request(session, 'login', { login: command.login, password: command.password });
@@ -95,6 +98,33 @@ export const createWarehouseClient = (saveAttachment: SaveAttachment, localPrevi
       case 'login':
       case 'stock':
         return loadStock(session);
+      case 'offerHistory': {
+        const { search, before } = command;
+        const bytes = await read(await request(session, 'offers/history', { search, before }));
+        return { offerPage: offerPage.parse(JSON.parse(new TextDecoder().decode(bytes))) };
+      }
+      case 'lookupOffer': {
+        const bytes = await read(await request(session, 'offers/lookup', command.lookup));
+        const offer = offerSchema.parse(JSON.parse(new TextDecoder().decode(bytes)));
+        return { offer, stock: await snapshot(session) };
+      }
+      case 'downloadOffer':
+        return saveAttachment(command.code + '.pdf', async () =>
+          read(await request(session, 'offers/' + command.code + '/file'), maxAttachment));
+      case 'reserveOffer':
+        await request(session, 'offers/reserve', { client: command.client, lookup: command.lookup }, command.requestId);
+        break;
+      case 'history': {
+        const { kind, search, before } = command;
+        const bytes = await read(await request(session, 'history', { kind, search, before }));
+        return { history: historySchema.parse(JSON.parse(new TextDecoder().decode(bytes))) };
+      }
+      case 'reportDiscount':
+        await request(session, 'discount-alerts', { basisPoints: command.basisPoints }, command.requestId);
+        return { saved: true };
+      case 'readDiscount':
+        await request(session, 'discount-alerts/' + command.id + '/read', {});
+        break;
       case 'logout':
         current = undefined;
         await request(session, 'logout', {}).catch(() => undefined);
@@ -106,6 +136,7 @@ export const createWarehouseClient = (saveAttachment: SaveAttachment, localPrevi
       case 'uploadSpecification': {
         const form = new FormData();
         form.set('product', command.product);
+        form.set('version', String(command.version));
         form.set('file', new Blob([new Uint8Array(command.bytes)], { type: 'application/pdf' }), command.product + '.pdf');
         await request(session, 'specifications', form);
         break;
@@ -128,7 +159,12 @@ export const createWarehouseClient = (saveAttachment: SaveAttachment, localPrevi
         }
         form.set('client', command.client);
         if (command.file) form.set('file', new Blob([new Uint8Array(command.file.bytes)]), command.file.name);
-        await request(session, 'reservations', form);
+        await request(session, 'reservations', form, command.requestId);
+        break;
+      }
+      case 'movements': {
+        const { action, requestId, ...body } = command;
+        await request(session, action, body, requestId);
         break;
       }
       case 'cancel':
@@ -142,7 +178,39 @@ export const createWarehouseClient = (saveAttachment: SaveAttachment, localPrevi
     return loadStock(session, true);
   }
 
-  return async (input: unknown): Promise<WarehouseResult> => {
+  // Only the main-process export handler can register a PDF. Keep one session across both requests.
+  async function beginOffer(lines: OfferLine[]) {
+    const session = current;
+    if (!session) throw new Error('Войдите в склад и повторите экспорт КП.');
+    const response = await request(session, 'offers/start', { lines }, crypto.randomUUID()).catch(error => {
+      if (error instanceof RequestError) throw error;
+      throw new Error('Не удалось получить номер КП. Проверьте подключение к складу.');
+    });
+    const code = z.object({ code: offerCode }).parse(JSON.parse(new TextDecoder().decode(await read(response, 1024)))).code;
+    return {
+      code,
+      async finish(pdf: Uint8Array) {
+        if (session !== current) throw new Error('Сотрудник сменился. Повторите экспорт КП.');
+        const form = new FormData();
+        form.set('code', code);
+        form.set('file', new Blob([new Uint8Array(pdf)], { type: 'application/pdf' }), code + '.pdf');
+        // A lost response after commit can safely be retried with the same code and bytes.
+        for (let attempt = 0; attempt < 2; attempt++) {
+          try {
+            await request(session, 'offers/finish', form);
+            return;
+          } catch (error) {
+            if (error instanceof RequestError && error.status < 500) throw error;
+            if (attempt || current !== session) {
+              throw new Error('Нет подтверждения записи ' + code + '. Проверьте историю КП перед повторным экспортом.', { cause: error });
+            }
+          }
+        }
+      }
+    };
+  }
+
+  const run = async (input: unknown): Promise<WarehouseResult> => {
     const parsed = warehouseCommand.safeParse(input);
     if (!parsed.success) return { error: 'Проверьте обязательные поля, количество и формат файла КП.' };
     const session = current;
@@ -157,4 +225,5 @@ export const createWarehouseClient = (saveAttachment: SaveAttachment, localPrevi
         'Не удалось получить ответ склада. Проверьте адрес и соединение. Обновите данные перед повтором.' };
     }
   };
+  return Object.assign(run, { beginOffer });
 };

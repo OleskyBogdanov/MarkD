@@ -18,6 +18,7 @@ type Props = {
 export function ReservationDialog({ lines, stock, busy, error, save, onChange, onClose }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const title = useId();
+  const [requestId] = useState(() => crypto.randomUUID());
   const [reading, setReading] = useState(false);
   const [fileError, setFileError] = useState('');
   const pending = busy || reading;
@@ -61,7 +62,7 @@ export function ReservationDialog({ lines, stock, busy, error, save, onChange, o
     try {
       const upload = file ? { name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) } : undefined;
       if (!source.isConnected) return;
-      save({ action: 'reserve', client: field(form, 'client'), file: upload,
+      save({ action: 'reserve', requestId, client: field(form, 'client'), file: upload,
         lines: rows.map(({ line, quantity }) => ({ product: line.product, enclosed: line.enclosed, quantity })) });
     } catch { setFileError('Не удалось прочитать файл. Выберите его заново.'); }
     finally { setReading(false); }

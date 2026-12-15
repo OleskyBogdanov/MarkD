@@ -79,7 +79,7 @@ const desktop: DesktopApi = {
     const result: unknown = await ipcRenderer.invoke(IPC_CHANNEL.IMPORT_EXCEL);
     return result === null ? null : excelCatalogSchema.parse(result);
   },
-  exportPdf: async (snapshot: string): Promise<string | null> => {
+  exportPdf: async (snapshot: string): Promise<{ path: string; code?: string } | null> => {
     return ipcRenderer.invoke(IPC_CHANNEL.EXPORT_PDF, snapshot);
   },
   getRecentProjects: async (): Promise<RecentProjectSummary[]> => {

@@ -1,5 +1,6 @@
 import type { Specification } from '@/shared/projectSchema';
 import type { ExcelCatalogSheet } from '@/shared/excelCatalog';
+import { maxDiscountBps, type OfferLine } from '@/shared/offers';
 import type { KpProject, KpTableElement } from '@/renderer/domain/model';
 
 export type ExcelProductChoice = {
@@ -9,7 +10,10 @@ export type ExcelProductChoice = {
   quantity: number;
 };
 
-export type ExcelFillRow = { name: string; price: string; quantity: string; total: string; rowHeightPx?: number; specification?: Specification };
+export type ExcelFillRow = {
+  name: string; price: string; quantity: string; total: string;
+  rowHeightPx?: number; specification?: Specification; offerLine?: OfferLine;
+};
 export type ExcelTableColumn = { id: string; label: string };
 export type ExcelTableTarget = {
   pageId: string;
@@ -37,10 +41,24 @@ export const formatExcelMoney = (kopecks: number): string => {
   return remainder ? `${rubles},${String(remainder).padStart(2, '0')}` : rubles;
 };
 
+// Round once per unit, so the displayed price multiplied by quantity always matches the line.
+export function calculateLinePrice(base: number, avr: number, quantity: number, discountBps: number) {
+  const gross = base + avr;
+  if (!Number.isSafeInteger(gross) || gross < 0 || !Number.isSafeInteger(quantity) || quantity <= 0 ||
+      !Number.isInteger(discountBps) || discountBps < 0 || discountBps > maxDiscountBps) return null;
+  const price = Number((BigInt(gross) * BigInt(10000 - discountBps) + 5000n) / 10000n);
+  const total = price * quantity;
+  return Number.isSafeInteger(total) ? { price, total, discount: gross - price } : null;
+}
+
 export const prepareExcelRows = (
   sheet: ExcelCatalogSheet,
-  choices: readonly ExcelProductChoice[]
+  choices: readonly ExcelProductChoice[],
+  discountBps = 0,
+  source: 'excel' | 'warehouse' = 'excel'
 ): readonly ExcelFillRow[] => {
+  if (!Number.isInteger(discountBps) || discountBps < 0 || discountBps > maxDiscountBps)
+    throw new Error('Скидка должна быть от 0 до 5%.');
   const selected = new Map(choices.map((choice) => [choice.productId, choice]));
   if (selected.size !== choices.length) throw new Error('Одна позиция выбрана несколько раз');
   for (const choice of choices) {
@@ -67,12 +85,17 @@ export const prepareExcelRows = (
       choice.variant === 'open' ? product.openPriceKopecks : product.enclosedPriceKopecks,
       label
     );
-    const price = base + (choice.withAvr ? requireMoney(product.avrPriceKopecks, `${label}, АВР`) : 0);
-    const total = price * choice.quantity;
-    if (!Number.isSafeInteger(price) || !Number.isSafeInteger(total)) {
+    const avr = choice.withAvr ? requireMoney(product.avrPriceKopecks, `${label}, АВР`) : 0;
+    const line = calculateLinePrice(base, avr, choice.quantity, discountBps);
+    if (!line) {
       throw new Error(`${label}: цена или сумма превышает допустимое значение`);
     }
+    const { price, total } = line;
     return {
+      ...(source === 'warehouse' && { offerLine: {
+        product: product.id, model: product.model, enclosed: choice.variant === 'enclosed',
+        quantity: choice.quantity, base, avr: choice.withAvr ? avr : null, discountBps, price
+      } }),
       name: `Дизельный генератор ${model}${choice.variant === 'enclosed' ? ' в шумозащитном евро кожухе' : ''}${choice.withAvr ? ' с АВР' : ''} ${engineBrand} (${engineModel})`,
       price: `${formatExcelMoney(price)} р.`,
       quantity: String(choice.quantity),

@@ -5,7 +5,8 @@ export const StaffForm = ({ user, save }: { user?: Employee; save: Save }) => {
   return <form className="wh-stack" onSubmit={event => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    save({ action: 'staff', id: user?.id ?? null, login: field(form, 'login'), name: field(form, 'name'),
+    save({ action: 'staff', id: user?.id ?? null, version: user?.version ?? null,
+      login: field(form, 'login'), name: field(form, 'name'),
       password: String(form.get('password')), admin: form.has('admin'), enabled: form.has('enabled') });
   }}>
     <h3>{user ? 'Карточка сотрудника' : 'Новый сотрудник'}</h3>

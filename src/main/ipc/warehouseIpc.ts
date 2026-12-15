@@ -21,15 +21,19 @@ const saveAttachment = (sender: WebContents): SaveAttachment => async (filename,
   return { saved: true };
 };
 
+export function warehouseFor(sender: WebContents) {
+  let client = clients.get(sender);
+  if (!client) {
+    client = createWarehouseClient(saveAttachment(sender));
+    clients.set(sender, client);
+  }
+  return client;
+}
+
 export const registerWarehouseIpc = (): void => {
   ipcMain.handle(IPC_CHANNEL.WAREHOUSE, (event, input: unknown) => {
     assertRendererOrigin(event);
     if (event.senderFrame !== event.sender.mainFrame) throw new Error('Вызов только из главного фрейма');
-    let client = clients.get(event.sender);
-    if (!client) {
-      client = createWarehouseClient(saveAttachment(event.sender));
-      clients.set(event.sender, client);
-    }
-    return client(input);
+    return warehouseFor(event.sender)(input);
   });
 };

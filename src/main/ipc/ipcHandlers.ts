@@ -1,14 +1,15 @@
 import { app, BrowserWindow, dialog, ipcMain, shell, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
 import { existsSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
-import { basename, extname, join } from 'node:path';
+import { basename, dirname, extname, join } from 'node:path';
 import { z } from 'zod';
 import { IPC_CHANNEL, type RecentProjectSummary, type SaveProjectArgs } from '../../shared/ipc-channels.js';
 import { insertSpecifications } from '../export/insertSpecifications.js';
 import { projectSchema } from '../../shared/projectSchema.js';
 import { assertRendererOrigin, registerIpcChannel } from './ipcRegistry.js';
 import { registerExcelImportIpc } from './excelImportIpc.js';
-import { registerWarehouseIpc } from './warehouseIpc.js';
+import { collectOfferLines } from '../../shared/offers.js';
+import { registerWarehouseIpc, warehouseFor } from './warehouseIpc.js';
 import { defaultPdfPath, defaultProjectPath, defaultTemplatePath, ensureMarkdDirectories } from '../storage/markdPaths.js';
 import { readRecovery, writeRecovery, clearRecovery } from '../storage/recoveryService.js';
 import { writeLog } from '../logging/appLogger.js';
@@ -372,8 +373,12 @@ export const registerIpcHandlers = (): void => {
     const safeSnapshot = ensureSafeProjectSnapshot(snapshot);
     const project = projectSchema.parse(JSON.parse(safeSnapshot));
 
+    if (event.senderFrame !== event.sender.mainFrame) throw new Error('Вызов только из главного фрейма');
+    const lines = collectOfferLines(project);
     const window = withMainWindowFromEvent(event);
     const result = await dialog.showSaveDialog(window, {
+      ...(lines.length > 0 && { title: 'Сохранить PDF и зарегистрировать КП на складе',
+        message: 'Копия PDF и складские позиции будут сохранены в истории КП.' }),
       defaultPath: defaultPdfPath(project.metadata.title),
       filters: [{ name: 'PDF', extensions: ['pdf'] }]
     });
@@ -405,14 +410,25 @@ export const registerIpcHandlers = (): void => {
       landscape: project.orientation === 'landscape'
     });
 
-    const pdfData = await insertSpecifications(printed, project, sourceIds);
+    const offer = lines.length ? await warehouseFor(event.sender).beginOffer(lines) : undefined;
+    const pdfData = await insertSpecifications(printed, project, sourceIds, offer?.code);
     if (pdfData.byteLength > MAX_PDF_BYTES) {
       throw new Error('Слишком большой PDF (лимит 64 МБ).');
     }
 
-    writeFileSync(resolvedPath, pdfData);
+    if (offer) {
+      const temp = join(dirname(resolvedPath), '.markd-' + randomUUID() + '.tmp');
+      try {
+        writeFileSync(temp, pdfData, { flag: 'wx', mode: 0o600 });
+        await offer.finish(pdfData);
+        try { renameSync(temp, resolvedPath); }
+        catch { throw new Error('КП ' + offer.code + ' зарегистрировано. Локальная запись не удалась. Скачайте PDF из истории КП.'); }
+      } finally {
+        if (existsSync(temp)) unlinkSync(temp);
+      }
+    } else writeFileSync(resolvedPath, pdfData);
     writeLog('info', 'project.pdf-exported', undefined, { path: resolvedPath });
-    return resolvedPath;
+    return { path: resolvedPath, code: offer?.code };
   });
 
   ipcMain.handle(IPC_CHANNEL.GET_RECENT, async (event) => {

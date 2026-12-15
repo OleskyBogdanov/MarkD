@@ -12,6 +12,7 @@ type OperationProps = {
 };
 
 export const OperationForm = ({ mode, stock, item, booking, save }: OperationProps) => {
+  const [requestId] = useState(() => crypto.randomUUID());
   const [enclosed, setEnclosed] = useState(booking?.enclosed ?? item.details.enclosedPriceKopecks !== null);
   const [outgoing, setOutgoing] = useState(mode === 'ship');
   const free = availability(stock, item, enclosed).free;
@@ -19,7 +20,7 @@ export const OperationForm = ({ mode, stock, item, booking, save }: OperationPro
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const quantity = Number(new FormData(event.currentTarget).get('quantity'));
-    save({ action: 'movements', product: item.id, enclosed,
+    save({ action: 'movements', requestId, product: item.id, enclosed,
       delta: outgoing ? -quantity : quantity, reservation: booking?.id ?? null });
   };
   return <form className="wh-stack" onSubmit={submit}>

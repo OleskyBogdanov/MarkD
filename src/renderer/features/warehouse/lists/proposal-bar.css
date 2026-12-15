@@ -15,6 +15,11 @@
   max-width: 30%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--muted);
 }
 .proposal-count { margin-left: auto; }
+.wh .proposal-discount { display: flex; align-items: center; gap: 8px; }
+.proposal-discount > span { position: relative; width: 82px; }
+.wh .proposal-discount input { padding-right: 25px; font-variant-numeric: tabular-nums; }
+.proposal-discount input[aria-invalid="true"] { border-color: var(--danger); }
+.proposal-discount span span { position: absolute; top: 50%; right: 10px; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
 .proposal-count b { color: var(--accent-dark); }
 .proposal-count button { background: transparent; border-color: transparent; color: var(--muted); }
 .wh-shortage {

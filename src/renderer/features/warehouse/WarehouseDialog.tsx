@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Warehouse, X } from 'lucide-react';
-import type { Stock, WarehouseCommand, WarehouseResult } from '@/shared/warehouse';
+import { Bell, Warehouse, X } from 'lucide-react';
+import { isDirectWarehouse, warehouseOrigin, type Stock, type WarehouseCommand, type WarehouseResult } from '@/shared/warehouse';
 import { toggleReservation, type ReservationDraft, type WarehouseChoice } from './catalog';
 import { ReservationDialog } from './forms/ReservationDialog';
 import { ProposalBar } from './lists/ProposalBar';
@@ -8,18 +8,27 @@ import { WarehousePanel, type Panel } from './forms/WarehousePanel';
 import { StockCatalog } from './lists/StockCatalog';
 import { Bookings } from './lists/Bookings';
 import { StaffList } from './lists/StaffList';
+import { History } from './lists/History';
+import { OfferHistory } from './lists/OfferHistory';
+import { useDiscount } from './useDiscount';
 import './warehouse.css';
 
 type WarehouseSession = 'checking' | 'signedOut' | 'unavailable' | Stock;
-type Tab = 'Каталог' | 'Брони' | 'Администрирование' | 'Сотрудники';
+type Tab = 'Каталог' | 'Брони' | 'История' | 'История КП' | 'Администрирование' | 'Сотрудники';
 type Props = { sessionId: number; onClose: () => void };
 const serverKey = 'markd.warehouse.origin';
 const webPreview = import.meta.env.MODE === 'warehouse-web';
 
 export const WarehouseDialog = ({ sessionId, onClose }: Props) => {
   const modal = useRef<HTMLDialogElement>(null);
+  const [server, setServer] = useState(() => webPreview ? location.origin : localStorage.getItem(serverKey) ?? warehouseOrigin);
+  const direct = !webPreview && isDirectWarehouse(server);
   const [session, setSession] = useState<WarehouseSession>('checking');
   const stock = typeof session === 'object' ? session : undefined;
+  const discount = useDiscount(stock?.user.admin === false);
+  const resetDiscount = discount.reset;
+  const alerts = stock?.user.admin ? stock.discountAlerts : undefined;
+  const alert = alerts?.[0];
   const [tab, setTab] = useState<Tab>('Каталог');
   const [panel, setPanel] = useState<Panel>();
   const [reservation, setReservation] = useState<{ lines: ReservationDraft[]; open: boolean }>();
@@ -61,8 +70,18 @@ export const WarehouseDialog = ({ sessionId, onClose }: Props) => {
   const refresh = useCallback((updated: Stock) => {
     setSession(updated);
     setOffline(false);
-    if (!updated.user.admin) setTab(current => current === 'Брони' ? current : 'Каталог');
+    if (!updated.user.admin) setTab(current =>
+      current === 'Администрирование' || current === 'Сотрудники' ? 'Каталог' : current);
   }, []);
+
+  const signOut = useCallback(() => {
+    setSession('signedOut'); setPanel(undefined); setSelected([]); setReservation(undefined); setTab('Каталог'); setSearch('');
+    resetDiscount();
+  }, [resetDiscount]);
+  const expired = useCallback(() => {
+    signOut();
+    setError('Сессия истекла. Войдите повторно.');
+  }, [signOut]);
 
   useEffect(() => {
     if (!stock || busy || panel || reservation?.open) return;
@@ -71,19 +90,18 @@ export const WarehouseDialog = ({ sessionId, onClose }: Props) => {
       if (document.hidden) return;
       const result = await window.desktop.warehouse({ action: 'stock' }).catch(() => null);
       if (!active) return;
-      if (result?.signedOut) {
-        setSession('signedOut'); setSelected([]); setReservation(undefined); setTab('Каталог'); setSearch('');
-        setError('Сессия истекла. Войдите повторно.');
-        return;
-      }
+      if (result?.signedOut) return expired();
       if (result?.stock) refresh(result.stock);
       else setOffline(true);
     }, 30_000);
     return () => { active = false; window.clearInterval(timer); };
-  }, [busy, panel, stock, refresh, reservation?.open]);
+  }, [busy, panel, stock, refresh, reservation?.open, expired]);
 
   useEffect(() => {
-    if (panel) formArea.current?.focus();
+    if (panel) {
+      const field = panel.kind === 'offer' ? formArea.current?.querySelector<HTMLInputElement>('input') : undefined;
+      (field ?? formArea.current)?.focus();
+    }
     else if (backFocus.current) {
       if (backFocus.current.isConnected) backFocus.current.focus();
       else formArea.current?.focus();
@@ -100,9 +118,7 @@ export const WarehouseDialog = ({ sessionId, onClose }: Props) => {
     setBusy(true); setError(''); setNote('');
     try {
       const result = await window.desktop.warehouse(command);
-      if (result.signedOut) {
-        setSession('signedOut'); setPanel(undefined); setSelected([]); setReservation(undefined); setTab('Каталог'); setSearch('');
-      }
+      if (result.signedOut) signOut();
       if (command.action === 'login' && (result.stock || result.signedOut === false)) {
         if (!result.stock) setSession('unavailable');
         if (!webPreview) localStorage.setItem(serverKey, command.server);
@@ -110,16 +126,20 @@ export const WarehouseDialog = ({ sessionId, onClose }: Props) => {
       if (result.stock) refresh(result.stock);
       if (result.saved && !result.signedOut) {
         setPanel(undefined);
+        if (command.action === 'reserveOffer') setTab('Брони');
         if (command.action === 'reserve') {
           setReservation(undefined);
           setTab('Брони');
         }
         const downloadNote = webPreview ? 'Скачивание началось' : 'Файл сохранён';
         if (command.action === 'uploadSpecification') setNote('ТТХ сохранены');
-        else setNote(command.action === 'download' ? downloadNote : 'Изменения сохранены');
+        else if (command.action === 'readDiscount') setNote('Уведомление прочитано');
+        else if (command.action === 'reserveOffer') setNote('Бронь по КП оформлена');
+        else setNote(command.action === 'download' || command.action === 'downloadOffer' ? downloadNote : 'Изменения сохранены');
       }
       if (command.action === 'stock' && result.stock) setNote('Остатки обновлены');
-      if (!result.stock && !result.signedOut && (command.action === 'stock' || result.saved && command.action !== 'download')) {
+      if (!result.stock && !result.signedOut && (command.action === 'stock' || result.saved &&
+          command.action !== 'download' && command.action !== 'downloadOffer')) {
         setOffline(true);
       }
       if (result.error && (command.action !== 'uploadSpecification' || result.saved || result.signedOut)) {
@@ -139,7 +159,8 @@ export const WarehouseDialog = ({ sessionId, onClose }: Props) => {
     else onClose();
   };
 
-  const tabs: Tab[] = stock?.user.admin ? ['Каталог', 'Брони', 'Администрирование', 'Сотрудники'] : ['Каталог', 'Брони'];
+  const tabs: Tab[] = ['Каталог', 'Брони', 'История', 'История КП'];
+  if (stock?.user.admin) tabs.push('Администрирование', 'Сотрудники');
 
   return <dialog ref={modal} className="wh" aria-labelledby="wh-title"
       onCancel={event => { event.preventDefault(); close(); }}>
@@ -160,13 +181,15 @@ export const WarehouseDialog = ({ sessionId, onClose }: Props) => {
         {session === 'signedOut' && <form className="wh-stack wh-login" onSubmit={event => {
           event.preventDefault();
           const values = new FormData(event.currentTarget);
-          void save({ action: 'login', server: webPreview ? location.origin : String(values.get('server')).trim(),
+          void save({ action: 'login', server: direct ? warehouseOrigin : server.trim(),
             login: String(values.get('login')), password: String(values.get('password')) });
         }}>
           <h3>Вход на склад</h3>
           {webPreview ? <p>Изменения сохраняются в локальной базе демосклада.</p> :
-            <label>Адрес сервера<input name="server" type="url" required
-              defaultValue={localStorage.getItem(serverKey) ?? 'http://127.0.0.1:18083'} /></label>}
+            <label>Адрес сервера<input name="server" type="text" inputMode="url" required maxLength={512}
+              autoCapitalize="none" spellCheck={false} aria-describedby={direct ? 'wh-http' : undefined}
+              value={server} onChange={event => setServer(event.target.value)} /></label>}
+          {direct && <p id="wh-http" role="status"><strong>HTTP без шифрования.</strong> Пароль и данные склада могут перехватить. Используйте отдельный пароль для склада.</p>}
           <label>Логин<input name="login" autoComplete="username" required maxLength={80} /></label>
           <label>Пароль<input name="password" type="password" autoComplete="current-password" required maxLength={256} /></label>
           <button className="wh-primary">Войти</button>
@@ -178,13 +201,27 @@ export const WarehouseDialog = ({ sessionId, onClose }: Props) => {
             }}>{t}</button>)}
             {!panel && <button onClick={() => void save({ action: 'stock' })}>Обновить</button>}
           </nav>
-          <div className="wh-body" key={panel?.kind ?? tab} tabIndex={0} ref={formArea}>
+          {!panel && alert && <div className="wh-discount-alert" key={alert.id}>
+            <Bell size={18} aria-hidden="true" />
+            <span role="status"><strong>{alert.manager}</strong> · В КП введена скидка{' '}
+              <strong>{(alert.basisPoints / 100).toLocaleString('ru-RU')}%</strong> при лимите 5%. Скидка не применена.
+              <small>{new Date(alert.created).toLocaleString('ru-RU', { timeZone: 'Europe/Moscow' })} МСК
+                {alerts && alerts.length > 1 && ' · Непрочитанных ' + alerts.length + (alerts.length === 20 ? '+' : '')}</small>
+            </span>
+            <button onClick={() => void save({ action: 'readDiscount', id: alert.id })}>Прочитано</button>
+          </div>}
+          <div className="wh-body" data-history={tab === 'История' || tab === 'История КП' || panel?.kind === 'offer' || undefined}
+            key={panel?.kind ?? tab} tabIndex={0} ref={formArea}>
             {panel ? <>
               <button onClick={close}>← Назад</button>
               <WarehousePanel panel={panel} stock={stock} save={save} />
             </> : tab === 'Сотрудники' ? <StaffList stock={stock} open={open} />
               : tab === 'Брони' ? <Bookings stock={stock} open={open} save={save} />
+              : tab === 'История' ? <History stock={stock} onExpired={expired} />
+              : tab === 'История КП' ? <OfferHistory stock={stock} onExpired={expired} save={save}
+                  reserve={offer => open({ kind: 'offer', offer })} />
               : <StockCatalog save={save} stock={stock} admin={tab === 'Администрирование'} open={open}
+                  discountBps={discount.basisPoints}
                   reservationIds={new Set(lines.map(line => line.product))} onReserve={(item, preferOpen) => {
                     setReservation(current => ({ lines: toggleReservation(stock, current?.lines ?? [], item, preferOpen), open: false }));
                     setError(''); setNote('');
@@ -193,7 +230,7 @@ export const WarehouseDialog = ({ sessionId, onClose }: Props) => {
           </div>
         </>}
       </div>
-      {stock && !panel && tab === 'Каталог' && <ProposalBar stock={stock} choices={selected}
+      {stock && !panel && tab === 'Каталог' && <ProposalBar stock={stock} choices={selected} discount={discount}
         reservationModels={lines.map(line => line.model)}
         onClearReservation={() => setReservation(undefined)}
         onReserve={() => {

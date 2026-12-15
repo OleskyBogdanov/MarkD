@@ -32,7 +32,15 @@ export const appendExcelTableRows = (
   }
   const widths = table.rows[0].cells.map((cell) => cell.widthMm);
   const cells = getExcelRowCells(table, mapping, rows);
+  const tracked = table.columns.flatMap((id, index) =>
+    ['name', 'price', 'quantity', 'total'].includes(mapping[id].source) ? [index] : []);
+  if (!tracked.length && rows.some(row => row.offerLine)) {
+    throw new Error('Выберите колонку с данными складской позиции в настройках таблицы.');
+  }
   const additions = cells.map((values, rowIndex) => ({
+    ...(rows[rowIndex].offerLine && { warehouse: {
+      line: rows[rowIndex].offerLine, fields: tracked.map(index => ({ index, text: values[index] }))
+    } }),
     ...(rows[rowIndex].specification && { specification: rows[rowIndex].specification }),
     id: `row_${nanoid(12)}`,
     cells: values.map((text, index) => ({

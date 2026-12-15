@@ -6,14 +6,14 @@ test.skip(process.env['MARKD_WEB_TEST'] !== '1', 'Нужен npm run dev:web');
 
 test('Склад · выбор исполнения по фильтру и пересмотр КП после обновления прайса', async ({ page }) => {
   const item = (model: string) => ({
-    id: randomUUID(), archived: false, openStock: 3, enclosedStock: 1,
+    id: randomUUID(), version: 7, archived: false, openStock: 3, enclosedStock: 1,
     details: { model, engineBrand: 'Ricardo', engineModel: 'ZH4100D', openPriceKopecks: 30000000,
       enclosedPriceKopecks: 51589900, avrPriceKopecks: 4500000, avrRating: '100А' }
   });
   const a = item('AD-20-R');
   const b = item('AD-21-R');
   const stock = {
-    user: { id: randomUUID(), login: 'test', name: 'Тест', enabled: true, admin: false },
+    user: { id: randomUUID(), version: 7, login: 'test', name: 'Тест', enabled: true, admin: false },
     items: [a, b], bookings: [], staff: []
   };
   await page.route('**/api/**', route => {
@@ -64,14 +64,14 @@ test('Склад · выбор исполнения по фильтру и пе�
 
 test('ТТХ · загрузка и замена в отдельном окне с повтором после ошибки', async ({ page }) => {
   const product = (model: string, specification: string | null) => ({
-    id: randomUUID(), archived: false, openStock: 1, enclosedStock: 0, specification,
+    id: randomUUID(), version: 7, archived: false, openStock: 1, enclosedStock: 0, specification,
     details: { model, engineBrand: 'Ricardo', engineModel: 'ZH4102D', openPriceKopecks: 30000000,
       enclosedPriceKopecks: null, avrPriceKopecks: null, avrRating: '' }
   });
   const a = product('AD-20-R', 'a'.repeat(64));
   const b = product('AD-24-R', null);
   const stock = {
-    user: { id: randomUUID(), login: 'test', name: 'Тест', enabled: true, admin: true },
+    user: { id: randomUUID(), version: 7, login: 'test', name: 'Тест', enabled: true, admin: true },
     items: [a, b], bookings: [], staff: []
   };
   const pdf = await PDFDocument.create();
@@ -87,6 +87,7 @@ test('ТТХ · загрузка и замена в отдельном окне 
     if (path === '/api/specifications' && req.method() === 'POST') {
       const body = req.postDataBuffer();
       expect(body?.includes(a.id)).toBe(true);
+      expect(body?.includes('name="version"\r\n\r\n7\r\n')).toBe(true);
       expect(body?.includes(buffer)).toBe(true);
       if (++submissions === 1) return route.fulfill({ status: 503, json: { message: 'Хранилище недоступно' } });
       a.specification = 'b'.repeat(64);

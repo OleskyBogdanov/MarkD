@@ -19,7 +19,7 @@ export const ProductForm = ({ item, save }: { item?: Item; save: Save }) => {
     const form = new FormData(event.currentTarget);
     const price = (key: string) => field(form, key) ? Math.round(Number(field(form, key)) * 100) : null;
     const values = Object.fromEntries(Object.keys(specs).map(key => [key, field(form, key)])) as Record<keyof typeof specs, string>;
-    save({ action: 'products', id: item?.id ?? null, archived: form.has('archived'), ...values,
+    save({ action: 'products', id: item?.id ?? null, version: item?.version ?? null, archived: form.has('archived'), ...values,
       openPriceKopecks: price('openPriceKopecks'), enclosedPriceKopecks: price('enclosedPriceKopecks'),
       avrPriceKopecks: price('avrPriceKopecks') });
   };

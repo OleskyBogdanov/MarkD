@@ -23,7 +23,7 @@ export default defineConfig(({ mode }) => ({
     cors: false,
     headers: { 'X-Frame-Options': 'DENY', 'Cache-Control': 'no-store' },
     proxy: {
-      '^/api/(login|logout|stock|specifications(/[a-f0-9-]{36}/[a-f0-9]{64})?|products|staff|movements|reservations(/[a-f0-9-]{36}/(file|cancel))?)$': {
+      '^/api/(login|logout|stock|history|offers/(history|lookup|reserve|KP-[0-9]{4}-[0-9]{6}/file)|discount-alerts(/[a-f0-9-]{36}/read)?|specifications(/[a-f0-9-]{36}/[a-f0-9]{64})?|products|staff|movements|reservations(/[a-f0-9-]{36}/(file|cancel))?)$': {
         target: 'http://127.0.0.1:18083',
         bypass(req) {
           if (req.headers.host !== previewHost || req.headers['x-markd-web'] !== '1' ||

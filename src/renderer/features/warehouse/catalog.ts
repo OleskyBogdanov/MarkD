@@ -4,6 +4,13 @@ import type { ExcelProductChoice } from '@/renderer/domain/excel/excelTableFill'
 
 type Held = { enclosed: number; open: number };
 
+// Hundredths of a percent. Keep comma input and avoid floating-point percentages.
+export function parseDiscount(input: string): number | null {
+  if (!input.trim()) return 0;
+  const parts = /^(\d{1,6})(?:[,.](\d{0,2}))?$/.exec(input.trim());
+  return parts ? Number(parts[1]) * 100 + Number((parts[2] ?? '').padEnd(2, '0')) : null;
+}
+
 export function indexBookings(stock: Stock): Map<string, Held> {
   const index = new Map<string, Held>();
   for (const row of stock.bookings) {

@@ -1,0 +1,12 @@
+.wh-page { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
+.wh-page button { display: grid; place-items: center; }
+.wh .wh-history :is(th,td):nth-child(4) { text-align: center; }
+.wh-history time, .wh-event { white-space: nowrap; }
+.wh-history small { color: var(--muted); }
+.wh-event {
+  display: inline-block; padding: 5px 9px; font-size: 13px; font-weight: 600;
+  border-radius: var(--control-radius); color: var(--muted); background: var(--shell);
+}
+.wh-event[data-kind="receipt"] { color: var(--success); background: var(--success-soft); }
+.wh-event[data-kind="shipment"] { color: var(--accent-dark); background: var(--accent-soft); }
+.wh-event[data-kind="reservation"] { color: var(--warning); background: var(--warning-soft); }

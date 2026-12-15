@@ -2,6 +2,8 @@ package ru.markd.warehouse;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.*;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
@@ -32,34 +34,109 @@ public class WarehouseApi {
   public Map<String,Object> snapshot(@RequestHeader("Authorization") String auth) {
     var user = accounts.require(auth, false);
     return Map.of("user", user, "items", stock.items(user.admin()), "bookings", stock.active(),
-        "staff", user.admin() ? accounts.all() : List.of());
+        "staff", user.admin() ? accounts.all() : List.of(),
+        "discountAlerts", user.admin() ? unread(user.id()) : List.of());
+  }
+
+  record DiscountAlert(UUID id, String manager, int basisPoints, Instant created) {}
+  record DiscountAttempt(@NotNull @Min(501) @Max(99999999) Integer basisPoints) {}
+
+  private List<DiscountAlert> unread(UUID admin) {
+    return db.query("""
+        select a.* from discount_alerts a where not exists
+          (select from discount_alert_reads r where r.employee=? and r.alert=a.id)
+        order by a.created desc,a.id desc limit 20
+        """, (rs, i) -> new DiscountAlert(rs.getObject("id", UUID.class), rs.getString("manager"),
+        rs.getInt("basis_points"), rs.getTimestamp("created").toInstant()), admin);
+  }
+
+  @PostMapping("/discount-alerts")
+  @Transactional
+  public void reportDiscount(@RequestHeader("Authorization") String auth, @RequestHeader("Idempotency-Key") UUID key,
+                             @Valid @RequestBody DiscountAttempt attempt) {
+    var user = accounts.requireForWrite(auth, false);
+    if (user.admin() || replay(user.id(), key, attempt)) return;
+    db.update("insert into discount_alerts(employee,manager,basis_points) values(?,?,?)",
+        user.id(), user.name(), attempt.basisPoints());
+  }
+
+  @PostMapping("/discount-alerts/{id}/read")
+  @Transactional
+  public void markRead(@RequestHeader("Authorization") String auth, @PathVariable UUID id) {
+    var user = accounts.requireForWrite(auth, true);
+    db.update("""
+        insert into discount_alert_reads(employee,alert)
+        select ?, id from discount_alerts where id=? on conflict do nothing
+        """, user.id(), id);
+  }
+
+  @GetMapping("/ready")
+  public ResponseEntity<Void> ready() {
+    boolean ready = Boolean.TRUE.equals(db.queryForObject(
+        "select exists(select 1 from staff where admin and enabled)", Boolean.class));
+    return ResponseEntity.status(ready ? 204 : 503).build();
   }
 
   @PostMapping("/products")
+  @Transactional
   public void save(@RequestHeader("Authorization") String auth, @Valid @RequestBody Product product) {
-    accounts.require(auth, true);
+    accounts.requireForWrite(auth, true);
     stock.save(product);
   }
 
   record Movement(@NotNull UUID product, @NotNull Boolean enclosed, int delta, UUID reservation) {}
 
+  // Claim the key in the stock transaction. A concurrent duplicate waits for commit or rollback.
+  boolean replay(UUID employee, UUID key, Object payload) {
+    String fingerprint = Digests.sha256(json.writeValueAsBytes(payload));
+    if (db.update("""
+        insert into stock_requests(employee,request_id,fingerprint) values(?,?,?) on conflict do nothing
+        """, employee, key, fingerprint) == 1) return false;
+    String saved = db.queryForObject("select fingerprint from stock_requests where employee=? and request_id=?",
+        String.class, employee, key);
+    if (!fingerprint.equals(saved))
+      throw new Problem(409, "Операция уже выполнена с другими данными. Проверьте склад и откройте форму заново.");
+    return true;
+  }
+
   @PostMapping("/movements")
-  public void move(@RequestHeader("Authorization") String auth, @Valid @RequestBody Movement m) {
-    var user = accounts.require(auth, true);
+  @Transactional
+  public void move(@RequestHeader("Authorization") String auth, @RequestHeader("Idempotency-Key") UUID key,
+      @Valid @RequestBody Movement m) {
+    var user = accounts.requireForWrite(auth, true);
+    if (replay(user.id(), key, m)) return;
     stock.move(user.id(), m.product(), m.enclosed(), m.delta(), m.reservation());
   }
 
   @PostMapping(value = "/reservations", params = "product")
-  public void reserve(@RequestHeader("Authorization") String auth, @RequestParam UUID product,
+  @Transactional
+  public void reserve(@RequestHeader("Authorization") String auth, @RequestHeader("Idempotency-Key") UUID key,
+      @RequestParam UUID product,
       @RequestParam boolean enclosed, @RequestParam int quantity, @RequestParam String client,
       @RequestParam(required=false) MultipartFile file) throws IOException {
-    reserveAll(auth, List.of(new Stock.Line(product, enclosed, quantity)), client, file);
+    reserveAll(auth, key, List.of(new Stock.Line(product, enclosed, quantity)), client, file);
   }
 
   @PostMapping(value = "/reservations", params = "!product")
-  public void reserveAll(@RequestHeader("Authorization") String auth, @RequestPart("lines") List<Stock.Line> lines,
+  @Transactional
+  public void reserveBatch(@RequestHeader("Authorization") String auth, @RequestHeader("Idempotency-Key") UUID key,
+      @RequestPart("lines") jakarta.servlet.http.Part lines,
       @RequestParam String client, @RequestParam(required=false) MultipartFile file) throws IOException {
-    var user = accounts.require(auth, false);
+    if (lines.getSize() > 128 * 1024) throw new Problem(413, "Список моделей слишком велик");
+    try (var stream = lines.getInputStream()) {
+      var entries = json.readValue(stream, Stock.Line[].class);
+      reserveAll(auth, key, entries == null ? null : Arrays.asList(entries), client, file);
+    } catch (tools.jackson.core.JacksonException e) {
+      throw new Problem(400, "Проверьте список моделей");
+    }
+  }
+
+  @Transactional
+  public void reserveAll(String auth, UUID key, List<Stock.Line> lines,
+      String client, MultipartFile file) throws IOException {
+    var user = accounts.requireForWrite(auth, false);
+    if (lines == null || lines.isEmpty()) throw new Problem(400, "Выберите модели для брони");
+    if (lines.size() > 500) throw new Problem(413, "За один раз можно забронировать до 500 моделей");
     if (client.isBlank() || client.length() > 200) throw new Problem(400, "Укажите клиента");
     String filename = null;
     byte[] bytes = null;
@@ -81,12 +158,14 @@ public class WarehouseApi {
         }
       }
     }
+    if (replay(user.id(), key, Arrays.asList(lines, client, filename, bytes == null ? null : Digests.sha256(bytes)))) return;
     stock.reserveAll(user.id(), lines, client, filename, bytes);
   }
 
   @PostMapping("/reservations/{id}/cancel")
+  @Transactional
   public void cancel(@RequestHeader("Authorization") String auth, @PathVariable UUID id) {
-    stock.cancel(accounts.require(auth, false), id);
+    stock.cancel(accounts.requireForWrite(auth, false), id);
   }
 
   @GetMapping("/reservations/{id}/file")

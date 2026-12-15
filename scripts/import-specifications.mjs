@@ -53,7 +53,10 @@ try {
     }
     const form = new FormData();
     form.set('file', new Blob([bytes], { type: 'application/pdf' }), file.filename);
-    if (product) form.set('product', product.id);
+    if (product) {
+      form.set('product', product.id);
+      form.set('version', String(product.version));
+    }
     const { digest } = await (await request('specifications', form)).json();
     if (digest !== hash) throw new Error('Ошибка контрольной суммы ' + file.model);
     if (product) {

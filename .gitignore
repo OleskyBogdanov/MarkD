@@ -16,3 +16,4 @@ tmp/
 *.tmp
 .codebase-memory/
 .codex/
+warehouse/warehouse-allow.conf
